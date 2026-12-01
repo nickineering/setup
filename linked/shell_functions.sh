@@ -140,9 +140,8 @@ godir() {
 # OVERRIDES:
 #   root         - cd to repository root
 #   start [REF]  - cd to root, checkout REF (default: master/main), pull
-#   wt [NAME]    - cd to a worktree for NAME, creating it if needed
+#   wt [NAME]    - cd to a worktree for NAME, creating it if needed; bare wt lists
 git() {
-	# git wt NAME - create or reuse a worktree and cd into it; bare wt lists
 	if [[ "$1" == "wt" ]]; then
 		if [[ -z "${2:-}" ]]; then
 			command git worktree list
@@ -157,7 +156,6 @@ git() {
 		fi
 		cd "$wt_path" || return 1
 		pwd
-	# git root - cd to repository root
 	elif [[ "$1" == "root" ]]; then
 		local root
 		root=$(command git rev-parse --show-toplevel 2>/dev/null)
@@ -167,7 +165,6 @@ git() {
 			echo "Not in a git repository"
 			return 1
 		fi
-	# git start [branch] - cd to root, checkout branch, pull
 	elif [[ "$1" == "start" ]]; then
 		local root branch="${2:-}"
 		root=$(command git rev-parse --show-toplevel 2>/dev/null)

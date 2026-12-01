@@ -72,9 +72,8 @@ fi
 
 # ── 3. GitLab CLI ────────────────────────────────────────────────────────────
 run_step "Authenticating GitLab CLI"
-# Scoped to GITLAB_HOST when set: a bare `glab auth status` covers every host it
-# knows about, so one stale entry would drag a working host into a needless
-# re-login.
+# Scoped to GITLAB_HOST: a bare `glab auth status` fails over any stale host it
+# knows about, forcing a needless re-login on a working one.
 glab_host_args=()
 [[ -n "${GITLAB_HOST:-}" ]] && glab_host_args=(--hostname "$GITLAB_HOST")
 if ! glab auth status "${glab_host_args[@]}" &>/dev/null; then

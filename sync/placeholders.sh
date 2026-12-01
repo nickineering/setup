@@ -15,16 +15,12 @@
 PLACEHOLDER_FILE=".gitkeep"
 PLACEHOLDER_MARKER="# Not cloned - placeholder written by the setup GitLab sync"
 
-# A file that says nothing about whether a directory is being used. Finder writes
-# .DS_Store into any directory it is pointed at, and an empty directory in the
-# middle of the tree invites a look — so counting it as content would be enough
-# to make a placeholder unremovable, and the clone that should replace it fail
-# for good on a directory that is not empty. It goes with the directory.
+# Finder writes this into any directory it is pointed at. Counting it as content
+# would make a placeholder unremovable and its clone fail for good.
 PLACEHOLDER_IGNORED=".DS_Store"
 
-# True when $1 holds nothing that means it is in use: . and .. never count, nor
-# does PLACEHOLDER_IGNORED, nor $2 when given.
-# Usage: _dir_is_empty <directory> [tolerated_name]
+# True when $1 holds nothing that means it is in use. $2 is one extra name to
+# tolerate alongside PLACEHOLDER_IGNORED.
 _dir_is_empty() {
 	local entry name
 	for entry in "$1"/* "$1"/.*; do
@@ -39,27 +35,22 @@ _dir_is_empty() {
 	return 0
 }
 
-# True when directory $1 holds a placeholder this sync wrote. Says nothing about
-# whether the repo has since been cloned on top of it — callers that care ask
-# about .git themselves, because the two cases want opposite treatment.
+# Says nothing about whether a clone has since landed on top: callers that care
+# ask about .git themselves, because the two cases want opposite treatment.
 _is_placeholder() {
 	[[ -f "$1/$PLACEHOLDER_FILE" ]] &&
 		grep -qxF "$PLACEHOLDER_MARKER" "$1/$PLACEHOLDER_FILE" 2>/dev/null
 }
 
-# Write the placeholder for repo $2 into $1/$2, creating the directory.
-# Refuses a directory that already holds anything else: a half-finished clone, a
-# stray directory of notes, work kept outside git. Returns 1 in that case, and
-# the caller reports the path rather than writing over it.
-# Usage: _write_placeholder <repos_dir> <repo_path_relative_to_repos_dir>
+# Writes the placeholder for repo $2 into $1/$2. Returns 1 rather than write
+# over a directory holding anything else, leaving the caller to report the path.
 _write_placeholder() {
 	local dir="$1/$2" rel="$2" group="${GITLAB_GROUP:-<group>}" here tilde='~'
 	# ~ for the clone instructions below, which are meant to be pasted
 	here="${1/#"$HOME"/"$tilde"}/$2"
 	if [[ -d "$dir" ]]; then
-		# The name is tolerated only once the file is really one of ours. A
-		# .gitkeep written by hand is somebody's work, like any other content,
-		# and writing over it would also make it ours to delete later.
+		# Tolerated only once the marker proves the file is ours: a hand-written
+		# .gitkeep is somebody's work, and claiming it makes it ours to delete.
 		local tolerated=""
 		_is_placeholder "$dir" && tolerated="$PLACEHOLDER_FILE"
 		_dir_is_empty "$dir" "$tolerated" || return 1
@@ -85,24 +76,16 @@ $PLACEHOLDER_MARKER
 EOF
 }
 
-# Drop the placeholder file from $1, leaving the directory itself. For a repo
-# cloned since: the clone is what the path means now, and the marker is spent.
-#
-# trash rather than rm, as everywhere else the sync deletes something: these are
-# one-line files the sync wrote itself, but the rule earns more than it costs.
+# Drops the marker but keeps the directory, for a repo cloned since.
 _clear_placeholder() {
 	[[ -f "$1/$PLACEHOLDER_FILE" ]] || return 1
 	trash "$1/$PLACEHOLDER_FILE" >/dev/null
 }
 
-# Remove the placeholder and the directory holding it: for a repo that is no
-# longer on GitLab, or to clear the way for a clone.
-#
-# Emptiness is checked before anything goes, so a directory that picked up
-# content keeps its marker and is reported instead of quietly losing half of
-# itself. The directory then goes whole, in one move, rather than as a file and
-# then an rmdir — one that failed in between would leave a directory no later
-# run can recognise, since nothing but the marker makes it a placeholder.
+# Removes the marker and its directory, for a repo gone from GitLab or to clear
+# the way for a clone. Checked empty first, then taken whole in one move: losing
+# the marker but not the directory would leave something no later run can
+# recognise as a placeholder.
 _remove_placeholder() {
 	_is_placeholder "$1" || return 1
 	_dir_is_empty "$1" "$PLACEHOLDER_FILE" || return 1

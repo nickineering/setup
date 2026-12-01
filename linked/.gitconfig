@@ -12,6 +12,8 @@
 	excludesFile = ~/projects/setup/.gitignore
 	quotePath = true
 [credential]
+	# Load-bearing empty value: resets the helper list so the system gitconfig's
+	# osxkeychain cannot answer before gh or glab does
 	helper =
 [credential "https://github.com"]
 	helper = /opt/homebrew/bin/gh auth git-credential

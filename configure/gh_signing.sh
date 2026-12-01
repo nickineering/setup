@@ -16,7 +16,6 @@ if [[ -z "$git_name" ]]; then
 	return 0
 fi
 
-# Check if already configured
 if git config --global user.signingkey &>/dev/null; then
 	info "GPG key already exists for $git_email"
 	return 0
@@ -30,9 +29,8 @@ fi
 
 git config --global user.signingkey "$GPG_KEY_ID"
 
-# Add to GitHub if gh is authenticated
 if gh auth status &>/dev/null; then
-	# Ensure write:gpg_key scope is present
+	# A failed list means the token is missing the write:gpg_key scope.
 	if ! gh gpg-key list &>/dev/null; then
 		info "Requesting write:gpg_key scope..."
 		gh auth refresh -s write:gpg_key

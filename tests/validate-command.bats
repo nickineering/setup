@@ -116,10 +116,9 @@ blocks() { [[ "$(decide "$1")" == "block" ]]; }
 }
 
 @test "a call wrapped in a command substitution is still examined" {
-	# Regression: the splitter did not treat `$(` as a boundary, so this arrived
-	# as one segment beginning `out=$(aws`, the assignment stripper could not
-	# parse it, and the call went unexamined. The direct form was blocked and
-	# the substituted form was allowed — a check that only looks like it works.
+	# `$(` must be a splitter boundary. Without it this arrives as one segment
+	# beginning `out=$(aws`, which the assignment stripper cannot parse, and the
+	# substituted form slips past a boundary the direct form is blocked at.
 	blocks 'out=$(aws --profile eon-prod-danger ec2 describe-instances)'
 	asks 'ids=$(aws ec2 terminate-instances --instance-ids i-1)'
 	asks 'echo `aws iam delete-user --user-name x`'
@@ -140,9 +139,8 @@ blocks() { [[ "$(decide "$1")" == "block" ]]; }
 }
 
 @test "a boolean global flag does not consume the service word" {
-	# Regression: --cli-auto-prompt was listed as value-taking, so the parser
-	# skipped `iam`, left `delete-user` as the service with no action, and waved
-	# the call through as a usage message.
+	# A boolean flag must not be in VALUE_FLAGS: the parser would skip `iam`,
+	# leave `delete-user` as the service with no action, and read it as usage.
 	asks 'aws --cli-auto-prompt iam delete-user'
 	asks 'aws --cli-auto-prompt ec2 terminate-instances'
 	allows 'aws --cli-auto-prompt ec2 describe-instances'
@@ -198,9 +196,9 @@ blocks() { [[ "$(decide "$1")" == "block" ]]; }
 }
 
 @test "the patterns the old hook hard-blocked now pass through" {
-	# Each of these was a false positive in practice: a read-only command
-	# blocked for containing a word. They belong to the sandbox and the
-	# classifier now, neither of which cares how the command is spelled.
+	# Pattern-matching these would block read-only commands for containing a
+	# word. They belong to the sandbox and the classifier, neither of which
+	# cares how the command is spelled.
 	allows 'grep -rn "[.]git" docs/'
 	allows 'find . -not -path "*/.git/*" -name "*.md"'
 	allows 'bash -c "echo hello"'

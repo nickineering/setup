@@ -9,10 +9,8 @@
 # export GITLAB_GROUP="your-group"
 # Optional: exclude specific subdirectories from sync:
 # export GITLAB_EXCLUDE_DIRS="unsynced|bugs"
-# Optional: clone no new repos, for when only a few are wanted on this machine.
-# ~/work still mirrors GitLab's structure: each uncloned repo gets a directory
-# with a .gitkeep in it, removed once the repo is cloned. Everything else about
-# the sync is unchanged. Same as passing --placeholders-only to a single run.
+# Optional: clone no new repos, mirroring them as placeholder directories.
+# Same as passing --placeholders-only to a single run; see the README.
 # export GITLAB_PLACEHOLDERS_ONLY=1
 
 # Dock apps to ignore on this machine (pipe-separated).

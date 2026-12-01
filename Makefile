@@ -10,9 +10,8 @@ test:
 setup:
 	./run.sh
 
-# git ls-files rather than **/*.sh: make runs these under sh, where ** is not
-# recursive, so a plain glob reached 40 of the 52 shell files and silently
-# skipped every nested one.
+# git ls-files, not **/*.sh: make runs these under sh, where ** is not recursive,
+# so a plain glob silently skips every nested file.
 fix:
 	git ls-files -z '*.sh' '*.bats' | xargs -0 shellharden --replace
 	git ls-files -z '*.py' | xargs -0 ruff format

@@ -2,7 +2,6 @@
 # shellcheck disable=SC2154 # Variables like $dim are defined in lib/colors.sh
 # Sourced by run.sh
 
-# Install Zsh plugin manager
 if [ ! -d ~/.oh-my-zsh ]; then
 	OMZ_INSTALL_SCRIPT=$(curl -fsSL https://raw.github.com/robbyrussell/oh-my-zsh/master/tools/install.sh)
 	if [ "$OMZ_INSTALL_SCRIPT" = "" ]; then
@@ -17,7 +16,6 @@ fi
 ZSH_PLUGINS=~/.oh-my-zsh/custom/plugins
 zsh_updated=""
 
-# Adding custom Zsh plugin for syntax highlighting
 if [ -d "$ZSH_PLUGINS"/zsh-syntax-highlighting ]; then
 	output=$(git -C "$ZSH_PLUGINS"/zsh-syntax-highlighting pull 2>&1) || warn "Failed to update zsh-syntax-highlighting"
 	[[ "$output" != "Already up to date." ]] && zsh_updated+="syntax-highlighting "
@@ -29,7 +27,6 @@ else
 	fi
 fi
 
-# Autosuggestions when typing in Zsh
 if [ -d "$ZSH_PLUGINS"/zsh-autosuggestions ]; then
 	output=$(git -C "$ZSH_PLUGINS"/zsh-autosuggestions pull 2>&1) || warn "Failed to update zsh-autosuggestions"
 	[[ "$output" != "Already up to date." ]] && zsh_updated+="autosuggestions "
@@ -41,7 +38,6 @@ else
 	fi
 fi
 
-# Install iTerm2 shell integration (first-time only)
 if [[ ! -f ~/.iterm2_shell_integration.zsh ]]; then
 	ITERM_SCRIPT=$(curl -fsSL https://iterm2.com/shell_integration/install_shell_integration_and_utilities.sh)
 	if [[ -n "$ITERM_SCRIPT" ]]; then

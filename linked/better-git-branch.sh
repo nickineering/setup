@@ -2,10 +2,8 @@
 
 # Credit: https://gist.github.com/schacon/e9e743dee2e92db9a464619b99e94eff
 
-# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
-NO_COLOR='\033[0m'
 BLUE='\033[0;34m'
 YELLOW='\033[0;33m'
 NO_COLOR='\033[0m'
@@ -16,7 +14,6 @@ width3=30
 width4=20
 width5=40
 
-# Function to count commits
 count_commits() {
 	local branch="$1"
 	local base_branch="$2"
@@ -26,27 +23,22 @@ count_commits() {
 	echo "$ahead_behind"
 }
 
-# Main script
 main_branch=$(git rev-parse HEAD)
 
 printf "${GREEN}%-${width1}s ${RED}%-${width2}s ${BLUE}%-${width3}s ${YELLOW}%-${width4}s ${NO_COLOR}%-${width5}s\n" "Ahead" "Behind" "Branch" "Last Commit" " "
 
-# Separator line for clarity
 printf "${GREEN}%-${width1}s ${RED}%-${width2}s ${BLUE}%-${width3}s ${YELLOW}%-${width4}s ${NO_COLOR}%-${width5}s\n" "-----" "------" "------------------------------" "-------------------" " "
 
 format_string="%(objectname:short)@%(refname:short)@%(committerdate:relative)"
 
 git for-each-ref --sort=-authordate --format="$format_string" refs/heads/ | while IFS='@' read -r sha branch time; do
 	if [ "$branch" != "$main_branch" ]; then
-		# Get branch description
 		description=$(git config branch."$branch".description)
 
-		# Count commits ahead and behind
 		ahead_behind=$(count_commits "$sha" "$main_branch")
 		ahead=$(echo "$ahead_behind" | cut -f2)
 		behind=$(echo "$ahead_behind" | cut -f1)
 
-		# Display branch info
 		printf "${GREEN}%-${width1}s ${RED}%-${width2}s ${BLUE}%-${width3}s ${YELLOW}%-${width4}s ${NO_COLOR}%-${width5}s\n" "$ahead" "$behind" "$branch" "$time" "$description"
 	fi
 done

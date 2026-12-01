@@ -1,10 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2154 # GPG_KEY_ID used by callers; color vars from lib/colors.sh
-# GPG key helpers - sourced by configure/gpg.sh and configure/glab.sh
+# Sourced by configure/gh_signing.sh and configure/glab_signing.sh
 
-# Ensure a GPG signing key exists for the given email. Generates one if needed.
-# Sets GPG_KEY_ID to the key ID on success, empty string on failure.
-# Usage: ensure_gpg_key "name" "email"
+# Outputs: GPG_KEY_ID, empty if no key could be found or generated.
 ensure_gpg_key() {
 	local name="$1" email="$2"
 	GPG_KEY_ID=""

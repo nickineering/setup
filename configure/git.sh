@@ -1,15 +1,9 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # Variables like $dim defined in lib/colors.sh
 
-# Route credentials for a self-hosted GitLab through glab so a rotated token is
-# picked up automatically. The empty value first is git's idiom for resetting the
-# helper list: Homebrew's system gitconfig sets osxkeychain globally, and without
-# the reset it runs first and keeps replaying the password it cached before the
-# token was rotated. linked/.gitconfig clears the global list for the same reason;
-# this reset stays so the behaviour does not depend on that one being there.
-#
-# gitlab.com is skipped because glab writes its own credential entry for whichever
-# host you log in to, so there is nothing for this to add there.
+# Routes credentials for a self-hosted GitLab through glab, so a rotated token is
+# picked up automatically. See docs/adr/0004-gitlab-credentials-via-glab.md.
+# gitlab.com is skipped: glab writes its own entry for the host it logs in to.
 configure_gitlab_credential_helper() {
 	local host="${GITLAB_HOST:-}" glab_bin key want
 	[[ -n "$host" && "$host" != "gitlab.com" ]] || return 0
@@ -19,8 +13,7 @@ configure_gitlab_credential_helper() {
 	key="credential.https://$host.helper"
 	want="$glab_bin auth git-credential"
 
-	# glab writes this itself as `!glab auth git-credential` when it logs in; either
-	# form is correct, so accept both rather than rewriting it on every run.
+	# glab writes the `!`-prefixed form itself on login; both are correct.
 	case "$(git config --global --get "$key" '.' 2>/dev/null)" in
 	"$want" | '!glab auth git-credential')
 		info "GitLab credential helper already configured for $host"
@@ -28,6 +21,8 @@ configure_gitlab_credential_helper() {
 		;;
 	esac
 
+	# The empty value first resets git's helper list, so the system gitconfig's
+	# osxkeychain cannot run ahead of glab and replay a pre-rotation password.
 	git config --global --replace-all "$key" ""
 	git config --global --add "$key" "$want"
 	info "Routed $host git credentials through glab"
@@ -35,18 +30,9 @@ configure_gitlab_credential_helper() {
 
 configure_gitlab_credential_helper
 
-# Point stray hostnames for the same instance back at GITLAB_HOST.
-#
-# An instance can report clone URLs on a hostname other than the one you queried —
-# a Geo secondary reports its primary's external_url, so the API answers on the name
-# you asked for but hands back absolute URLs on the other one. Anything that follows
-# an API-supplied URL then talks to a host the helper above is not configured for,
-# and git has no credential for it.
-#
-# Fixing it here rather than in whatever script happened to notice covers every such
-# tool at once — glab, submodules, VCS installs, a URL pasted from the web UI. git
-# rewrites before the credential lookup, and records the rewritten URL, so remotes
-# land on GITLAB_HOST with nothing to correct afterwards.
+# Points stray hostnames for the same instance back at GITLAB_HOST. Done with
+# git's own insteadOf, which rewrites before the credential lookup, so every tool
+# that follows an API-supplied URL is covered. README: "GitLab Sync".
 configure_gitlab_url_aliases() {
 	local host="${GITLAB_HOST:-}" aliases="${GITLAB_URL_ALIASES:-}" key alias current want
 	[[ -n "$host" ]] || return 0
@@ -55,17 +41,14 @@ configure_gitlab_url_aliases() {
 	want=$(echo "$aliases" | tr '|' '\n' | sed '/^$/d' | sort)
 	current=$(git config --global --get-all "$key" 2>/dev/null | sort || true)
 
-	# Nothing configured and nothing wanted: the ordinary case on an instance with a
-	# single hostname, so say nothing.
 	[[ -z "$current" && -z "$want" ]] && return 0
 	if [[ "$current" == "$want" ]]; then
 		info "GitLab URL aliases already point at $host"
 		return 0
 	fi
 
-	# Rebuilt rather than appended to, so the variable stays the source of truth and
-	# dropping an alias from it actually removes the rewrite. At a host retirement
-	# that is the whole change: empty GITLAB_URL_ALIASES and re-run.
+	# Rebuilt, not appended to, so dropping an alias from the variable removes the
+	# rewrite rather than leaving it behind.
 	git config --global --unset-all "$key" 2>/dev/null || true
 	if [[ -z "$want" ]]; then
 		info "Cleared GitLab URL aliases for $host"

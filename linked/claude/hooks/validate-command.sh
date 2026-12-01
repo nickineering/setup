@@ -1,24 +1,14 @@
 #!/bin/bash
-# PreToolUse hook for Bash. AWS credential scoping only.
+# PreToolUse hook for Bash. AWS credential scoping only — the sandbox, the
+# permission rules and the auto mode classifier cover everything else. See
+# docs/adr/0005-command-hook-covers-aws-only.md.
 #
-# Everything this file used to check now lives where it belongs:
+# Two rules live here because no other layer can express them:
 #
-#   filesystem and network boundaries  the sandbox, enforced by the kernel
-#   destructive / outbound operations  permissions.ask rules, which are
-#                                      shell-aware: they match inside &&, ||,
-#                                      subshells and $(...) substitutions
-#   judgement calls                    the auto mode classifier
-#
-# Regex over command strings was a weaker copy of the first two and no
-# substitute for the third. What is left are the two AWS rules that none of
-# those layers can express:
-#
-#   1. A --profile that does not match the profile claude-aws granted is a
-#      credential boundary violation, so it is a hard block rather than a
-#      prompt. Approving it would still be wrong.
-#   2. Whether an AWS call mutates is decided by its API action, which is a
-#      positional word. A permission rule matches on prefixes and cannot
-#      reach it, so the tiering has to happen here.
+#   1. A --profile other than the one claude-aws granted crosses a credential
+#      boundary, so it is a hard block, not a prompt.
+#   2. Whether an AWS call mutates is decided by its API action, a positional
+#      word that prefix-matching permission rules cannot reach.
 
 set -uo pipefail
 
@@ -47,21 +37,18 @@ READONLY_ACTION='^(describe-|list-|get-|filter-|head-|batch-get-|check-|decode-|
 # list. `s3api` is action-based and goes through READONLY_ACTION.
 S3_WRITE_VERBS=' cp mv rm sync mb rb website presign '
 
-# Global flags that take a separate value. Their value must not be mistaken
-# for the service or the action: in `aws --region eu-west-1 ec2 describe-x`
-# the service is ec2, not eu-west-1.
+# Global flags taking a separate value, so it is not read as the service or the
+# action: in `aws --region eu-west-1 ec2 describe-x` the service is ec2.
 #
-# Only flags that really take a value belong here. `--cli-auto-prompt` is a
-# boolean and was listed by mistake, which made the parser skip the word after
-# it: `aws --cli-auto-prompt iam delete-user` lost `iam`, left `delete-user` as
-# the service with no action, and was waved through as a usage message. Boolean
-# flags need no entry — the generic `-*` branch already ignores them.
+# Only genuinely value-taking flags belong here. A boolean listed by mistake
+# makes the parser skip the next word, which can drop the service and leave a
+# mutating action looking like a usage message. Booleans need no entry — the
+# generic `-*` branch already ignores them.
 VALUE_FLAGS=' --profile --region --output --endpoint-url --query --ca-bundle --cli-read-timeout --cli-connect-timeout --color --cli-binary-format '
 
 # Wrappers that run their argument as a command, peeled so the aws call behind
-# them is still examined. Deliberately not including `timeout`/`nice`/`time`:
-# those take a value of their own, so peeling only the word leaves the value as
-# the command. The classifier remains the backstop for those.
+# them is still examined. Must not include `timeout`/`nice`/`time`: those take a
+# value of their own, so peeling one word would leave the value as the command.
 EXEC_WRAPPERS=' env command builtin nohup stdbuf '
 
 check_aws() {
@@ -72,12 +59,9 @@ check_aws() {
 	# real command is the first word, repeating because they combine:
 	# `env AWS_PAGER= aws …` needs all three passes.
 	#
-	# Leading whitespace matters because splitting a chain leaves it on every
-	# segment after the first, and without trimming it ` aws …` reads as an
-	# empty command. The assignment stripping is done in bash rather than sed
-	# because the sed form needed `\+`, a GNU extension that this platform's sed
-	# reads as a literal plus — leaving the assignment in place and the call
-	# unexamined.
+	# Whitespace counts: splitting a chain leaves it on every segment but the
+	# first, and untrimmed ` aws …` reads as an empty command. Assignments are
+	# stripped in bash, not sed, because the sed form needs the GNU-only `\+`.
 	while :; do
 		cmd="${cmd#"${cmd%%[![:space:]]*}"}"
 		if [[ "$cmd" =~ ^[A-Za-z_][A-Za-z_0-9]*=[^[:space:]]*[[:space:]] ]]; then
@@ -145,16 +129,12 @@ check_aws() {
 }
 
 # Split on shell separators so `ls && aws ec2 terminate-instances` is still
-# seen. Over-splitting is harmless: a segment that is not an aws call is
-# ignored, and the permission layer handles everything that is not aws.
+# seen. Over-splitting is harmless: a non-aws segment is ignored.
 #
-# Command substitutions and subshells are boundaries too, and that is the
-# important part. Without them, `out=$(aws --profile other-account …)` arrived
-# as one segment beginning `out=$(aws`, the assignment stripper could not make
-# sense of it, and the call went unexamined — so wrapping a call in `$( )` was
-# enough to walk past the credential boundary this file exists to enforce. The
-# direct form was blocked and the substituted form was allowed, which is the
-# worst shape a security check can have: it looks like it works.
+# Command substitutions and subshells must stay in the separator list. Without
+# them `out=$(aws --profile other-account …)` is one segment the assignment
+# stripper cannot read, and `$( )` becomes a way around the credential boundary
+# this file exists to enforce.
 while IFS= read -r segment; do
 	[[ -n "$segment" ]] && check_aws "$segment"
 done <<<"$(sed 's/&&/\n/g; s/||/\n/g; s/[;|]/\n/g; s/\$(/\n/g; s/[`(){}]/\n/g' <<<"$COMMAND")"

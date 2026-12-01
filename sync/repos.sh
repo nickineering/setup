@@ -17,7 +17,6 @@
 # shellcheck source=sync/placeholders.sh
 source "${SETUP:?}/sync/placeholders.sh"
 
-# Helper: count lines (returns 0 for empty string)
 _count_lines() {
 	if [[ -z "$1" ]]; then echo 0; else echo "$1" | wc -l | tr -d ' '; fi
 }
@@ -49,10 +48,8 @@ _delete_all_hint() {
 	info "${bold}y${reset}${dim} delete, ${bold}n${reset}${dim} keep, ${bold}a${reset}${dim} delete all remaining"
 }
 
-# What a yes costs. A reconstructible worktree holds nothing origin lacks, so
-# `git wt` makes it again; an unreadable directory goes to the Trash with its
-# contents unexamined. The prompts are sorted and "a" reset on this, so one
-# keypress can never carry from the cheap group into the expensive one.
+# Prompts are sorted by this and "a" is reset on it, so one keypress can never
+# carry from the reconstructible group into the unexamined one.
 _delete_risk_class() {
 	case "$1" in
 	merged | no-commits) printf 'reconstructible' ;;
@@ -60,17 +57,14 @@ _delete_risk_class() {
 	esac
 }
 
-# The API takes a namespace as one path segment, so a nested group
-# ("parent/child") has to arrive with its slashes escaped or it reads as a
-# deeper route. Only the API needs this — clone paths stay literal.
+# The API reads a namespace as one path segment, so a nested group's slashes
+# must be escaped or it becomes a deeper route. Clone paths stay literal.
 _encode_group() {
 	echo "${1//\//%2F}"
 }
 
-# Remove the now-empty parent directories a mirrored layout leaves behind.
-# Stops at the root it is given, so a worktree tidy-up can never climb into
-# $repos_dir and a placeholder tidy-up can never climb out of it.
-# Usage: _prune_empty_parents <removed_path> <root>
+# $2 bounds the climb: a worktree tidy-up must never reach $repos_dir, and a
+# placeholder tidy-up must never leave it.
 _prune_empty_parents() {
 	local d root="$2"
 	d=$(dirname "$1")
@@ -80,11 +74,8 @@ _prune_empty_parents() {
 	done
 }
 
-# A linked worktree keeps a .git file pointing back at its clone. Both have to
-# hold: the file resolving to this very directory is what makes it live work.
-# Liveness is asked of git itself rather than of the clone list, so a repo whose
-# fetch failed this run can never have its worktrees called stale.
-# Usage: _worktree_is_live <directory>
+# Asked of git, not of the clone list, so a repo whose fetch failed this run
+# cannot have its worktrees called stale.
 _worktree_is_live() {
 	local top
 	[[ -f "$1/.git" ]] || return 1
@@ -92,7 +83,6 @@ _worktree_is_live() {
 	[[ "$top" -ef "$1" ]]
 }
 
-# True when $1 holds at least one directory
 _worktree_has_subdir() {
 	local entry
 	for entry in "$1"/*; do
@@ -102,16 +92,15 @@ _worktree_has_subdir() {
 }
 
 # The worktree slots of one clone: $1=DIRECTORY, $2=CLONE_PATH_RELATIVE_TO_REPOS,
-# $3=REPOS_DIR. One level, never deeper — a slug's contents are a checkout, so
-# walking into them would start calling source directories stale.
+# $3=REPOS_DIR. One level only: a slot's contents are a checkout, and walking
+# into them would start calling source directories stale.
 _scan_worktree_slots() {
 	local dir="$1" rel="$2" repos="$3" slot name
 	for slot in "$dir"/*; do
 		[[ -d "$slot" ]] || continue
 		name="${slot##*/}"
-		# A clone nested under another clone's path keeps its own worktrees here.
-		# GitLab cannot serve a project and a group at one path, so this only
-		# happens for something cloned by hand, but its worktrees are still real.
+		# A hand-cloned repo nested under another clone's path keeps its own
+		# worktrees here, and they are just as real.
 		if [[ -d "$repos/$rel/$name/.git" ]]; then
 			_scan_worktree_slots "$slot" "$rel/$name" "$repos"
 			continue
@@ -119,8 +108,7 @@ _scan_worktree_slots() {
 		_worktree_is_live "$slot" && continue
 		# A full clone is not a worktree and not this pass's business
 		[[ -d "$slot/.git" ]] && continue
-		# Empty scaffolding: nothing to lose, so take it without asking.
-		# rmdir succeeding is itself the proof that it held nothing.
+		# rmdir succeeding is the proof it was empty, so nothing is lost unasked.
 		rmdir "$slot" 2>/dev/null && continue
 		printf 'orphan::::%s\n' "$slot"
 	done
@@ -139,14 +127,12 @@ _scan_worktree_tree() {
 			_scan_worktree_slots "$child" "$crel" "$repos"
 			# Leave nothing behind once a repo's last worktree goes
 			rmdir "$child" 2>/dev/null && continue
-			# Still standing with no worktree of any kind left in it: whatever is
-			# in there is what blocked the tidy-up — the real case being an editor
-			# workspace file sitting next to a removed worktree
+			# Whatever is still in there is what blocked the rmdir above, typically
+			# an editor workspace file left beside a removed worktree.
 			_worktree_has_subdir "$child" || printf 'leftover::::%s\n' "$child"
 		elif [[ -d "$repos/$crel" ]] && ! _is_placeholder "$repos/$crel"; then
-			# A group on the way to a clone. A placeholder directory is not one, even
-			# though it is a directory with no clone in it: the repo it stands for is
-			# uncloned, so its worktrees are as dead as a deleted repo's.
+			# A group on the way to a clone. A placeholder is not one: the repo it
+			# stands for is uncloned, so its worktrees are as dead as a deleted repo's.
 			_scan_worktree_tree "$child" "$crel" "$repos"
 			rmdir "$child" 2>/dev/null || true
 		else
@@ -156,58 +142,43 @@ _scan_worktree_tree() {
 	done
 }
 
-# Directories in the worktree tree that no longer hold live work: a worktree whose
-# clone was deleted or re-cloned (which drops the admin data its .git file points
-# at), or scaffolding a tidy-up could not remove because something untracked was
-# left in it. sync_repo.sh cannot see these — they belong to no working clone — so
-# they are found by walking the tree instead.
+# Worktree directories holding no live work. sync_repo.sh cannot see these —
+# they belong to no working clone — so the tree is walked instead.
 #
-# The tree mirrors ~/work exactly, and the walk is anchored on the clones it finds
-# there: a directory is a worktree slot because its parent is a clone, never
-# because of its own name. Branch slugs collide with ordinary directory names —
-# `git wt docs` in a repo that has docs/ is enough — so matching a slug against
-# ~/work would walk straight into a live checkout and offer its source for
-# deletion.
+# The walk is anchored on the clones it finds, never on directory names: branch
+# slugs collide with ordinary names, so matching a slug against ~/work would walk
+# into a live checkout and offer its source for deletion.
 #
-# Usage: _stale_worktree_dirs <worktrees_root> <repos_dir>
-# Output: <reason>::::<path> — reason "orphan" (git cannot resolve it), "repo-gone"
-# (nothing is cloned there any more) or "leftover" (a repo's worktree directory
-# with no worktree left in it), with the repo, branch and ignored-count fields
-# left empty so callers can read these and the sync's own stale worktree lines
-# alike.
+# Output: <reason>::::<path>, reason being "orphan" (git cannot resolve it),
+# "repo-gone" (nothing is cloned there) or "leftover" (a repo's worktree
+# directory with no worktree left in it). The repo, branch and ignored-count
+# fields stay empty so these read like the sync's own stale worktree lines.
 _stale_worktree_dirs() {
 	local root="$1" repos="$2"
 	[[ -d "$root" ]] || return 0
 	_scan_worktree_tree "$root" "" "$repos"
 }
 
-# Bring the placeholder directories back in line with GitLab — see the header of
-# sync/placeholders.sh for what they are and why. Three things can have moved
-# since the last run, in the order a repo tends to meet them:
+# Brings placeholder directories back in line with GitLab. See the header of
+# sync/placeholders.sh for what they are:
 #
-#   added   - on GitLab with nothing at its path here yet. Only ever written
-#             while GITLAB_PLACEHOLDERS_ONLY is set; otherwise the clone pass
-#             has just taken the repo and there is nothing to stand in for it
-#   cleared - cloned since, so the placeholder has done its job and the clone
-#             owns the path now. sync/clone_repo.sh clears the ones it clones
-#             over itself, so this is for a clone that arrived by hand
-#   removed - gone from GitLab, so the path means nothing any more. The
-#             directory goes with the file, and its empty parents with it
+#   added   - on GitLab, nothing at its path here. Only while
+#             GITLAB_PLACEHOLDERS_ONLY is set
+#   cleared - cloned by hand since, so the clone owns the path now
+#   removed - gone from GitLab, along with its now-empty parents
 #
 # Clearing and removing run whether or not the setting is on, which is what
 # makes turning it off leave nothing behind.
 #
-# Usage: _reconcile_placeholders <repos_dir> <remote_repos> <cloned_repos> <found>
-# The last three are newline-separated lists of paths relative to <repos_dir>:
-# every repo on GitLab, the ones cloned here, and the placeholders found in the
-# tree. remote and cloned must be sorted, as the caller's own diffs need anyway.
+# $2/$3/$4 are newline-separated paths relative to $1: every repo on GitLab, the
+# ones cloned here, and the placeholders found. $2 and $3 must be sorted.
 _reconcile_placeholders() {
 	local repos_dir="$1" remote="$2" cloned="$3" found="$4"
 	local added=0 cleared=0 removed=0 rel dir
 	local -a kept=()
 
-	# Existing placeholders first: one cleared here is cloned, and one removed is
-	# gone from GitLab, so neither can be counted as missing by the pass below.
+	# Existing placeholders first, so the pass below cannot count one just
+	# cleared or removed as missing.
 	while IFS= read -r rel; do
 		[[ -n "$rel" ]] || continue
 		dir="$repos_dir/$rel"
@@ -254,7 +225,6 @@ _reconcile_placeholders() {
 	if ((added + cleared + removed == 0)); then
 		echo -e "${dim}· None${reset}"
 	fi
-	# Not a placeholder's directory to take over or to delete, so say which
 	if ((${#kept[@]} > 0)); then
 		warn "Left alone - something other than a placeholder is in the way:"
 		printf "  ${dim}%s${reset}\n" "${kept[@]}"
@@ -268,7 +238,6 @@ sync_repos() {
 	local worktrees_dir="$repos_dir/.worktrees"
 	local parallel_jobs=$(($(sysctl -n hw.ncpu) * 2))
 
-	# Safety: ensure repos_dir is a reasonable path (not root, not home)
 	[[ "$repos_dir" == "/" || "$repos_dir" == "$HOME" ]] && {
 		echo "Error: repos_dir is unsafe: $repos_dir" >&2
 		return 1
@@ -282,32 +251,25 @@ sync_repos() {
 		done < <(echo "$GITLAB_EXCLUDE_DIRS" | tr '|' '\n')
 	fi
 
-	# Helper: find all git repos, excluding configured directories.
-	#
-	# .worktrees is excluded unconditionally rather than via GITLAB_EXCLUDE_DIRS:
-	# this list is diffed against GitLab to decide what to clone and what to trash,
-	# and a worktree has no counterpart there, so a miss here would offer to delete
-	# real work. (A linked worktree's git entry is a file, not a directory, so
-	# --type d already skips them — this makes the guarantee explicit and cheap.)
+	# .worktrees is excluded unconditionally, not via GITLAB_EXCLUDE_DIRS: this
+	# list is diffed against GitLab, where a worktree has no counterpart, so a
+	# miss here would offer to delete real work.
 	_find_repos() {
 		fd --type d --hidden '^\.git$' "$repos_dir" \
 			--exclude .worktrees "${exclude_args[@]}" 2>/dev/null |
 			sed -E 's|/\.git/?$||'
 	}
 
-	# Helper: the placeholder directories in the tree, relative to $repos_dir.
-	#
-	# Same exclusions as _find_repos, for the same reason in reverse: a directory
-	# that is excluded from the diff against GitLab would have every placeholder
-	# in it read as a repo GitLab has never heard of. Candidates only — a cloned
-	# repo may track a .gitkeep of its own, which _is_placeholder rules out.
+	# Same exclusions as _find_repos, for the reverse reason: in a directory
+	# excluded from the GitLab diff, every placeholder would read as a repo GitLab
+	# has never heard of. Candidates only — _is_placeholder rules out a .gitkeep
+	# a cloned repo tracks itself.
 	_find_placeholders() {
 		fd --type f --hidden --glob "$PLACEHOLDER_FILE" "$repos_dir" \
 			--exclude .worktrees "${exclude_args[@]}" 2>/dev/null |
 			sed -E "s|/$PLACEHOLDER_FILE\$||" | sed "s|^$repos_dir/||"
 	}
 
-	# Check prerequisites
 	if [[ -z "${GITLAB_GROUP:-}" ]]; then
 		echo -e "${dim}· GITLAB_GROUP not set - skipping GitLab sync${reset}"
 		return 0
@@ -321,7 +283,6 @@ sync_repos() {
 		mkdir -p "$repos_dir"
 	fi
 
-	# Create temp files/dirs upfront for clean trap-based cleanup
 	local tmpdir stale_branches_dir active_branches_dir stale_worktrees_dir clone_errors sync_errors stale_branches_file active_branches_file stale_worktrees_file
 	tmpdir=$(mktemp -d)
 	stale_branches_dir=$(mktemp -d)
@@ -334,12 +295,10 @@ sync_repos() {
 	stale_worktrees_file=$(mktemp)
 	trap 'rm -rf "${tmpdir:-}" "${stale_branches_dir:-}" "${active_branches_dir:-}" "${stale_worktrees_dir:-}" "${clone_errors:-}" "${sync_errors:-}" "${stale_branches_file:-}" "${active_branches_file:-}" "${stale_worktrees_file:-}"' RETURN
 
-	# Fetch repo list from GitLab
 	echo -e "${bold}› Fetching repo list from GitLab${reset}"
 	local total_pages remote_repos glab_response group_api
 	group_api=$(_encode_group "$GITLAB_GROUP")
 
-	# Test glab authentication, offer login if needed
 	if ! glab_response=$(glab api "groups/$group_api/projects?per_page=100&page=1&include_subgroups=true&archived=false" --include 2>&1); then
 		if [[ "$glab_response" == *"auth"* || "$glab_response" == *"401"* || "$glab_response" == *"login"* ]]; then
 			echo -e "${yellow}⚠ GitLab authentication required${reset}"
@@ -351,7 +310,6 @@ sync_repos() {
 					echo -e "${yellow}⚠ Login failed - skipping GitLab sync${reset}"
 					return 0
 				}
-				# Retry after login
 				if ! glab_response=$(glab api "groups/$group_api/projects?per_page=100&page=1&include_subgroups=true&archived=false" --include 2>&1); then
 					echo -e "${yellow}⚠ Still unable to fetch repos after login${reset}"
 					echo -e "${dim}$glab_response${reset}"
@@ -375,7 +333,6 @@ sync_repos() {
 		'glab api "groups/'"$group_api"'/projects?per_page=100&page={}&include_subgroups=true&archived=false" 2>/dev/null > "$1/page_{}.json" && printf "."' _ "$tmpdir"
 	echo ""
 
-	# Validate we got data before parsing
 	if ! ls "$tmpdir"/page_*.json &>/dev/null; then
 		echo -e "${yellow}⚠ Failed to fetch repos from GitLab${reset}"
 		return 0
@@ -397,14 +354,12 @@ sync_repos() {
 	repo_list=$(_find_repos)
 	local_repos=$(echo "$repo_list" | sed "s|^$repos_dir/||" | sort)
 
-	# Clone new repos
 	echo -e "${bold}› Cloning new repos${reset}"
 	local new_repos
 	new_repos=$(comm -13 <(echo "$local_repos") <(echo "$remote_repos"))
 
 	if [[ -n "${GITLAB_PLACEHOLDERS_ONLY:-}" ]]; then
-		# Everything else still runs: a repo taken here is still synced, and one
-		# deleted on GitLab is still offered for deletion. Only the taking is off.
+		# Only the cloning is off; the rest of the sync still runs.
 		info "Skipped: ${bold}GITLAB_PLACEHOLDERS_ONLY${reset}${dim} is set, so ${bold}$(_count_lines "$new_repos")${reset}${dim} repo(s) stay uncloned"
 	elif [[ -n "$new_repos" ]]; then
 		action "Cloning ${bold}${green}$(_count_lines "$new_repos")${reset}${sky} new repos..."
@@ -426,22 +381,19 @@ sync_repos() {
 	fi
 	echo ""
 
-	# Mirror the repos that are not cloned here. After the clone pass, so a repo
-	# just taken is seen as cloned rather than mirrored and immediately cleared;
-	# the cloned list is re-derived from the refreshed repo_list for that reason.
+	# Must follow the clone pass, and read the refreshed repo_list, or a repo just
+	# cloned would be mirrored and then immediately cleared.
 	echo -e "${bold}› Placeholder directories${reset}"
 	_reconcile_placeholders "$repos_dir" "$remote_repos" \
 		"$(echo "$repo_list" | sed "s|^$repos_dir/||" | sort)" "$(_find_placeholders)"
 	echo ""
 
-	# Detect deleted repos
 	echo -e "${bold}› Checking for deleted repos${reset}"
 	local deleted_repos deleted_count
 	deleted_repos=$(comm -23 <(echo "$local_repos") <(echo "$remote_repos"))
 
 	if [[ -n "$deleted_repos" ]]; then
 		deleted_count=$(_count_lines "$deleted_repos")
-		# Safety: if deleting more than 10 repos, require extra confirmation
 		if [[ "$deleted_count" -gt 10 ]]; then
 			echo -e "${yellow}⚠ About to delete ${bold}${deleted_count}${reset}${yellow} repos - this seems high!${reset}"
 			echo -e "${dim}$deleted_repos${reset}"
@@ -464,7 +416,6 @@ sync_repos() {
 		if [[ -n "$deleted_repos" ]]; then
 			echo "$deleted_repos" | while IFS= read -r repo; do
 				[[ -z "$repo" ]] && continue
-				# Safety: validate path is under repos_dir before deleting
 				local target="$repos_dir/$repo"
 				[[ "$target" == "$repos_dir"/* && -d "$target" ]] || continue
 				# Worktrees first — their git entries point back into the clone, so
@@ -484,7 +435,6 @@ sync_repos() {
 	fi
 	echo ""
 
-	# Sync all repos
 	echo -e "${bold}› Syncing repos${reset}"
 	echo "$repo_list" | xargs -P "$parallel_jobs" -I{} sh -c \
 		'"$1/sync/sync_repo.sh" "$2" "$3" "$4" "$5" "$6" || echo "$2" >> "$7"' _ \
@@ -496,11 +446,9 @@ sync_repos() {
 	fi
 	echo ""
 
-	# Aggregate from all sync processes
 	cat "$stale_branches_dir"/* 2>/dev/null >"$stale_branches_file" || true
 	cat "$active_branches_dir"/* 2>/dev/null >"$active_branches_file" || true
 
-	# Prompt to delete stale branches
 	if [[ -s "$stale_branches_file" ]]; then
 		echo -e "${bold}› Stale branches (merged/deleted upstream)${reset}"
 		local stale_count
@@ -534,11 +482,9 @@ sync_repos() {
 		echo ""
 	fi
 
-	# Prompt to delete stale worktrees. Runs after the stale-branch pass, which
-	# removes the worktrees holding the branches it deletes — so those are already
-	# gone from the tree by the time the scan below walks it.
-	# Entries that are no longer a directory in the mirror's own tree are dropped
-	# here rather than in the loop, so the count and the prompts cannot disagree
+	# Must follow the stale-branch pass, which already removed the worktrees
+	# holding the branches it deleted. Vanished entries are dropped here rather
+	# than in the loop, so the count and the prompts cannot disagree.
 	{
 		cat "$stale_worktrees_dir"/* 2>/dev/null || true
 		_stale_worktree_dirs "$worktrees_dir" "$repos_dir"
@@ -568,10 +514,8 @@ sync_repos() {
 				local note
 				note="merged"
 				[[ "$reason" == "no-commits" ]] && note="no commits of its own"
-				# git's own clean/dirty test says nothing about ignored files, and
-				# worktrees are created with .env and friends copied in, so say what
-				# else goes. They are reproducible — `git wt` copies them again —
-				# which is why this warns rather than holding the worktree back.
+				# git's clean/dirty test ignores these, but `git wt` copies .env and
+				# friends in, so say what else goes. Warned, not blocked: reproducible.
 				[[ -n "$ignored" && "$ignored" != 0 ]] &&
 					note="$note, ${ignored} ignored file(s) go too"
 				printf -v question "${bold}Delete worktree ${yellow}%s${reset}${bold} from ${coral}%s${reset} ${dim}(%s)${reset}${bold}? [y/N/a]:${reset} " \
@@ -586,8 +530,8 @@ sync_repos() {
 					"${wt#"$worktrees_dir"/}"
 				;;
 			*)
-				# orphan: the directory is still there, but git cannot resolve it —
-				# which also means nothing can be said about what is in it
+				# orphan: still there, but git cannot resolve it, so nothing can be
+				# said about its contents
 				printf -v question "${bold}Trash worktree ${yellow}%s${reset} ${dim}(no longer a git worktree, contents unknown to git)${reset}${bold}? [y/N/a]:${reset} " \
 					"${wt#"$worktrees_dir"/}"
 				;;
@@ -597,14 +541,9 @@ sync_repos() {
 				continue
 			fi
 			if [[ "$reason" == "merged" || "$reason" == "no-commits" ]]; then
-				# The worktree has to go first: git refuses `branch -D` for a branch
-				# that is checked out anywhere. The branch holds nothing origin does
-				# not already have, so it goes with it.
-				#
-				# No --force: these were classified clean, so git has no reason to
-				# refuse, and leaving its refusals in place is the last check on a
-				# classification made before the prompt — or on a worktree that has
-				# been locked since.
+				# The worktree goes first: git refuses `branch -D` for a branch
+				# checked out anywhere. No --force, so git's own refusal stays as the
+				# last check on a classification made before the prompt.
 				if git -C "$repos_dir/$repo" worktree remove "$wt" 2>/dev/null; then
 					git -C "$repos_dir/$repo" branch -D "$branch" >/dev/null 2>&1 || true
 					echo -e "  ${green}✓ Deleted${reset}"
@@ -619,8 +558,7 @@ sync_repos() {
 				else
 					echo -e "  ${yellow}⚠ Failed to delete $wt${reset}"
 				fi
-				# Drop the registration too, where there is still a clone to ask. A
-				# leftover directory is the clone's own; everything else is one
+				# A leftover directory is the clone's own; anything else is one
 				# worktree inside it.
 				local owner
 				if [[ "$reason" == "leftover" ]]; then
@@ -637,11 +575,10 @@ sync_repos() {
 		echo ""
 	fi
 
-	# Show repos with active feature branches (unmerged work) and live worktrees
 	if [[ -s "$active_branches_file" ]]; then
 		echo -e "${bold}› Active work${reset}"
-		# Flags mark work a delete prompt would lose, which is why these are only
-		# ever reported: dirty for uncommitted changes, +N for unpushed commits
+		# Reported only, never offered for deletion: "dirty" marks uncommitted
+		# changes, "+N" unpushed commits.
 		while IFS=: read -r repo branch flags wt; do
 			local kind="" mark=""
 			[[ -n "$wt" ]] && printf -v kind " ${dim}(worktree)${reset}"

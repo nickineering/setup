@@ -1,15 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # Colors like $bold/$dim come from lib/colors.sh
-# Step selection helpers for run.sh --skip / --only
-#
-# SKIP_STEPS and ONLY_STEPS accumulate as "3,7," - empty means the flag was
-# not given. Membership is one glob match against ",N," instead of an array scan.
-#
-# Requires lib/colors.sh (for error()) to be sourced first.
+# Requires lib/colors.sh for error().
 
-# Short names for each step, in run order. Single source of truth for the step
-# count and for the table printed by --help and by step number errors; the
-# matching run_step calls in run.sh carry the longer human titles.
+# Order and length must match the run_step calls in run.sh.
 STEP_NAMES=(
 	"update repo"
 	"homebrew taps"
@@ -27,19 +20,18 @@ STEP_NAMES=(
 )
 STEP_TOTAL=${#STEP_NAMES[@]}
 
-# Prints the numbered step list, indented, in three column-major columns so
-# reading down a column follows run order.
+# Column-major, so run order reads down each column rather than across.
 step_table() {
 	local cols=3 n=${#STEP_NAMES[@]} rows
 	rows=$(((n + cols - 1) / cols))
-	local r c i line
+	local r c i line has_next_column
 	for ((r = 0; r < rows; r++)); do
 		line=""
 		for ((c = 0; c < cols; c++)); do
 			i=$((c * rows + r))
 			((i < n)) || continue
-			# Pad every cell except the last one on its line.
-			if ((i + rows < n)); then
+			has_next_column=$((i + rows < n))
+			if ((has_next_column)); then
 				line+="$(printf '%2d %-20s' "$((i + 1))" "${STEP_NAMES[i]}")"
 			else
 				line+="$(printf '%2d %s' "$((i + 1))" "${STEP_NAMES[i]}")"
@@ -49,8 +41,6 @@ step_table() {
 	done
 }
 
-# Pretty rejection for a bad step number: what was wrong, then the valid steps.
-# $1=offending value quoted for display (empty when none was given), $2=reason
 step_error() {
 	local value="$1" reason="$2"
 	if [[ -n "$value" ]]; then
@@ -70,9 +60,6 @@ step_error() {
 	} >&2
 }
 
-# Validates a list of step numbers into the variable named $2. Numbers may be
-# separated by commas, spaces or both, so "3,7", "3, 7" and "3 7" are the same.
-# $1=list value, $2=SKIP_STEPS or ONLY_STEPS
 parse_step_list() {
 	local -n out="$2"
 	local -a items=()
@@ -104,8 +91,7 @@ parse_step_list() {
 	done
 }
 
-# True when step number $1 won't run: excluded by --skip, or absent from --only.
-# The leading comma is added here so the first list entry matches too.
+# The lists are comma-terminated; the leading comma makes the first entry match.
 step_disabled() {
 	if [[ -n "$ONLY_STEPS" ]]; then
 		[[ ",$ONLY_STEPS" != *",$1,"* ]]

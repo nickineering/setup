@@ -3,9 +3,8 @@
 
 KEYCHAIN_CA_BUNDLE="${XDG_CONFIG_HOME:-$HOME/.config}/certs/keychain-ca.pem"
 
-# -purpose, not -ext basicConstraints: macOS ships LibreSSL as /usr/bin/openssl,
-# which has no -ext and so rejects every certificate — an empty bundle, silently,
-# on any machine without Homebrew's openssl ahead of it on PATH.
+# Must stay -purpose: macOS's LibreSSL openssl has no -ext, so the -ext
+# basicConstraints form silently matches nothing and empties the bundle.
 _is_tls_server_ca() {
 	openssl x509 -noout -purpose 2>/dev/null |
 		grep -q '^SSL server CA : Yes$'

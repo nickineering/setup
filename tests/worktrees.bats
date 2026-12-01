@@ -746,11 +746,9 @@ _advance_main() {
 # ============================================
 
 @test "sourcing clears GIT_DIR so git -C is not overridden" {
-	# A `!` git alias runs with GIT_DIR exported. Inside a linked worktree that
-	# value is absolute, and GIT_DIR in the environment beats `git -C` — so
-	# every `git -C "$other" ...` in this file acted on the invoking worktree
-	# instead of the directory named. `git wt-diff trunk` then answered about
-	# the wrong repository while printing the right path.
+	# A `!` git alias runs with GIT_DIR exported, and from a linked worktree that
+	# value is absolute. GIT_DIR in the environment beats `git -C`, so without
+	# the unset every `git -C "$other" ...` acts on the invoking worktree.
 	GIT_DIR=/some/absolute/.git/worktrees/whatever
 	GIT_WORK_TREE=/some/absolute
 	GIT_INDEX_FILE=/some/absolute/.git/index
@@ -766,7 +764,7 @@ _advance_main() {
 
 @test "git -C reaches the directory named once GIT_DIR is cleared" {
 	# The observable consequence: with GIT_DIR set to one repo, asking another
-	# for its branch returned the first one's.
+	# for its branch must not return the first one's.
 	other="$BATS_TEST_TMPDIR/other"
 	mkdir -p "$other"
 	git -C "$other" init -q -b other-branch .

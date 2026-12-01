@@ -286,10 +286,8 @@ setup() {
 }
 
 @test "step file prefixes match their run order in run.sh" {
-	# Anchored on run_step rather than grepping the whole file: a comment that
-	# names a step file is legitimate, and matching those too made this test fail
-	# on a cross-reference added to the EXIT trap. Only the invocations define
-	# run order.
+	# Anchored on run_step, not a grep of the whole file: a comment may
+	# legitimately name a step file, and only the invocations define run order.
 	local -a files=()
 	while IFS= read -r file; do files+=("$file"); done \
 		< <(grep -E '^run_step ' "$REPO_ROOT/run.sh" |

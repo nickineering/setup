@@ -6,8 +6,7 @@
 #
 # The path gets its own row so a deep worktree path is never truncated, and it
 # is absolute and unabbreviated on purpose: its job is to be copied into an
-# editor, which is the thing that used to have to be asked for every time a
-# session moved into a worktree.
+# editor.
 #
 # Alerts lead, because they change what you should do next: a merge left
 # unresolved, or a session holding production credentials.
@@ -54,9 +53,7 @@ if [[ -n "$cost" ]]; then
 fi
 
 # Absent on Bedrock, present on direct-API sessions, so it is read rather than
-# assumed either way.
-# Labels are mapped rather than derived: ${five_hour%%_*} is "five", so the
-# derived form rendered "fiveh" where the header example promises "5h".
+# assumed either way. Labels are mapped, not derived: ${window%%_*} is "five".
 for window in five_hour:5h seven_day:7d; do
 	pct=$(json ".rate_limits.${window%%:*}.used_percentage")
 	[[ -n "$pct" ]] && add "${window##*:} $(printf '%.0f' "$pct" 2>/dev/null)%"
@@ -119,21 +116,17 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 
 	add "$label"
 
-	# An unresolved merge or rebase is the one git state that silently corrupts
-	# work: run a formatter over it and the conflict separator can be absorbed
-	# into a table row, damaging both sides at once. It leads the line for that
-	# reason. A linked worktree keeps its own MERGE_HEAD under its own git dir,
-	# which is what --absolute-git-dir returns there, so this is per-worktree.
-	# `git wt-browse` moves HEAD to the base so the branch reads as uncommitted
-	# work. That is deliberate, but it makes a branch with commits look like one
-	# without any, and a `git commit -a` in that state flattens its history into
-	# a single commit. Recoverable from refs/wt-browse/<branch>, but the point of
-	# saying so here is not to need the recovery.
+	# In browse mode a branch with commits looks like one without any, and a
+	# `git commit -a` there flattens its history into a single commit.
 	if [[ -n "$branch" ]] &&
 		git rev-parse --verify --quiet "refs/wt-browse/${branch//\//-}" >/dev/null 2>&1; then
 		alerts=("⚠ BROWSE" "${alerts[@]+"${alerts[@]}"}")
 	fi
 
+	# An unresolved merge is the one git state a formatter can silently corrupt,
+	# absorbing a conflict separator into a table row and damaging both sides. It
+	# leads the line for that reason. Per-worktree, since a linked worktree keeps
+	# its own MERGE_HEAD under the git dir --absolute-git-dir returns there.
 	if [[ -n "$gitdir" && -f "$gitdir/MERGE_HEAD" ]]; then
 		alerts=("⚠ MERGING" "${alerts[@]+"${alerts[@]}"}")
 	elif [[ -n "$gitdir" && -d "$gitdir/rebase-merge" ]] ||

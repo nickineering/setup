@@ -23,7 +23,6 @@ fi
 # Node config (guard: nvm must be installed)
 if [[ -s "$(brew --prefix)/opt/nvm/nvm.sh" ]]; then
 	source configure/node.sh
-	# Handle npm package removals from state file changes
 	[[ -n "$removed_npm" ]] && prompt_uninstall npm "$removed_npm"
 else
 	warn "nvm not found, skipping Node configuration"

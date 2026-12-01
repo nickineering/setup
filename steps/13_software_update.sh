@@ -14,7 +14,7 @@ if echo "$available_updates" | grep -q "^\*"; then
 	read -r -n 1 install_updates </dev/tty
 	echo ""
 	if [[ "$install_updates" =~ ^[Yy]$ ]]; then
-		# Reuse keepalive from step 12 if active, otherwise acquire sudo
+		# SUDO_KEEPALIVE_PID is set by step 12 when it acquired sudo already.
 		if [[ -z "${SUDO_KEEPALIVE_PID:-}" ]]; then
 			sudo -v
 			start_sudo_keepalive

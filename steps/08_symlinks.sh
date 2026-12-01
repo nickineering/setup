@@ -40,21 +40,16 @@ if [[ -d "$VSCODE_USER_DIR" ]]; then
 	create_link "$DOTFILES/settings.json" "$VSCODE_USER_DIR/settings.json" "settings.json -> VSCode"
 fi
 
-# Two links to one config. The ~ copy is found by the CLI's ancestor search, so
-# `dprint fmt` works in any directory under home. The VSCode extension does not
-# search ancestors outside the open workspace and reads the global config
-# instead, which is what dprint.useGlobalConfig in settings.json turns on.
+# Both links are needed: the CLI finds this one by ancestor search, while the
+# VSCode extension only reads the global config below.
 create_link "$SETUP/dprint.jsonc" ~/dprint.jsonc
 
-# Path per dirs::config_dir, the same convention ruff uses above
+# Path per dirs::config_dir, which is where dprint looks on macOS.
 DPRINT_DIR="$HOME/Library/Application Support/dprint"
 mkdir -p "$DPRINT_DIR"
 create_link "$SETUP/dprint.jsonc" "$DPRINT_DIR/dprint.json" "dprint.json -> global config"
 
-# Helper scripts: linked into ~/.local/bin (on PATH via .profile.sh) without the
-# .py extension, so scripts/awake.py is run by typing `awake`. Each script
-# declares its own dependencies inline and runs under uv, so adding one is just
-# dropping an executable file into scripts/ - no list to update here.
+# Linked without the .py extension, so scripts/awake.py is run by typing `awake`.
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
 for script in "$SETUP"/scripts/*.py; do
@@ -67,9 +62,8 @@ for script in "$SETUP"/scripts/*.py; do
 	create_link "$script" "$BIN_DIR/$script_name" "$script_name -> ~/.local/bin"
 done
 
-# Prune links left by scripts since deleted or renamed. Detecting them as
-# dangling links back into scripts/ avoids a second list to keep in sync, and
-# the prefix check leaves links from other tools (uv, pipx) alone.
+# Only dangling links that point back into scripts/, so links other tools own
+# are left alone.
 for link in "$BIN_DIR"/*; do
 	[[ -L "$link" ]] || continue
 	link_target=$(readlink "$link")

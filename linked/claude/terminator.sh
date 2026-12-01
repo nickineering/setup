@@ -110,23 +110,19 @@ if [[ -n "${TERMINATOR_MODEL_FABLE:-}" ]]; then
 fi
 
 # Prepend bin/ so the aws and terraform wrappers shadow the real binaries and
-# can inject the session's granted profile. Nothing else lives in bin/ now.
+# can inject the session's granted profile.
 export PATH="$SELF_DIR/bin:$PATH"
 
-# An optional settings layer held outside this repo. Employer hostnames, internal
-# registries and classifier context about a private environment belong with that
-# environment's own configuration, not in a public dotfiles repo, so the repo
-# carries the mechanism and the values live wherever the var points.
+# An optional settings layer held outside this repo, so employer hostnames,
+# internal registries and private-environment context stay out of a public
+# dotfiles repo while the mechanism lives here.
 #
-# `--settings` rather than a project `.claude/settings.json` for two reasons: it
-# can set the keys that only user-scope settings may set, such as
-# permissions.defaultMode and autoMode.classifyAllShell, and it is read whatever
-# directory the session starts in. Project settings are read from the session's
-# own working directory without walking up, so a session deep inside a repo
-# would silently miss a file placed at the tree's root. List keys merge across
-# the precedence stack, so this file adds to the user's lists rather than
-# replacing them — but note that an `autoMode` list which includes "$defaults"
-# should include it in exactly one of the two files.
+# `--settings`, not a project `.claude/settings.json`: it can set user-scope-only
+# keys such as permissions.defaultMode and autoMode.classifyAllShell, and it is
+# read whatever directory the session starts in — project settings are read from
+# the working directory without walking up. List keys merge across the
+# precedence stack, so "$defaults" in an `autoMode` list belongs in exactly one
+# of the two files.
 declare -a extra_settings=()
 if [[ -n "${TERMINATOR_EXTRA_SETTINGS:-}" ]]; then
 	if [[ -f "$TERMINATOR_EXTRA_SETTINGS" ]]; then
@@ -144,5 +140,4 @@ env "${env_vars[@]}" claude \
 	"${extra_settings[@]+"${extra_settings[@]}"}" \
 	"${claude_args[@]+"${claude_args[@]}"}"
 
-# Cleanup
 rm -f "$state_file"

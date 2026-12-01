@@ -1,25 +1,20 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2154
 #
-# Updates uv, tldr, Oh My Zsh, Claude Code, and Go tools concurrently.
-# Each prints its result immediately on completion (order may vary between runs).
-
-# Inline formatting for subshells (can't use helpers across process boundaries)
-_info="\033[38;5;245m·"
-_success="\033[92m✓"
-_warn="\033[33m⚠"
-_reset="\033[0m"
+# Updates uv, tldr, Oh My Zsh, Claude Code, Go tools and the mermaid browser
+# concurrently. Each prints its result on completion, so order varies by run.
+# Output helpers come from lib/colors.sh via run.sh; subshells inherit them.
 
 if command -v uv &>/dev/null; then
 	(
 		uv_output=$(uv tool upgrade --all 2>/dev/null) || {
-			echo -e "${_warn} uv tool upgrade failed${_reset}"
+			warn "uv tool upgrade failed"
 			exit
 		}
 		if [[ -z "$uv_output" || "$uv_output" == "Nothing to upgrade" ]]; then
-			echo -e "${_info} uv tools: up to date${_reset}"
+			info "uv tools: up to date"
 		else
-			echo -e "${_success} uv tools: updated${_reset}"
+			success "uv tools: updated"
 		fi
 	) &
 fi
@@ -29,14 +24,14 @@ if command -v tldr &>/dev/null; then
 		cache_dir="${HOME}/Library/Caches/tealdeer"
 		before=$(stat -f %Sm -t %s "$cache_dir" 2>/dev/null || echo "0")
 		tldr --update >/dev/null 2>&1 || {
-			echo -e "${_warn} tldr update failed${_reset}"
+			warn "tldr update failed"
 			exit
 		}
 		after=$(stat -f %Sm -t %s "$cache_dir" 2>/dev/null || echo "0")
 		if [[ "$before" != "$after" && "$before" != "0" ]]; then
-			echo -e "${_success} tldr: pages updated${_reset}"
+			success "tldr: pages updated"
 		else
-			echo -e "${_info} tldr: up to date${_reset}"
+			info "tldr: up to date"
 		fi
 	) &
 fi
@@ -45,13 +40,13 @@ export ZSH="${ZSH:-$HOME/.oh-my-zsh}"
 if [[ -d "$ZSH" && -x "$ZSH/tools/upgrade.sh" ]]; then
 	(
 		omz_output=$("$ZSH/tools/upgrade.sh" -v minimal 2>&1) || {
-			echo -e "${_warn} Oh My Zsh update failed${_reset}"
+			warn "Oh My Zsh update failed"
 			exit
 		}
 		if [[ "$omz_output" == *"already at the latest"* ]]; then
-			echo -e "${_info} Oh My Zsh: up to date${_reset}"
+			info "Oh My Zsh: up to date"
 		else
-			echo -e "${_success} Oh My Zsh: updated${_reset}"
+			success "Oh My Zsh: updated"
 		fi
 	) &
 fi
@@ -61,21 +56,21 @@ fi
 		before=$(claude --version 2>/dev/null)
 		update_output=$(claude update 2>&1)
 		if [[ $? -ne 0 ]]; then
-			echo -e "${_warn} Claude Code update failed: $update_output${_reset}"
+			warn "Claude Code update failed: $update_output"
 		else
 			after=$(claude --version 2>/dev/null)
 			if [[ "$before" != "$after" ]]; then
-				echo -e "${_success} Claude Code: updated ($after)${_reset}"
+				success "Claude Code: updated ($after)"
 			else
-				echo -e "${_info} Claude Code: up to date${_reset}"
+				info "Claude Code: up to date"
 			fi
 		fi
 	else
 		install_output=$(curl -fsSL https://claude.ai/install.sh 2>&1 | bash 2>&1)
 		if [[ $? -ne 0 ]]; then
-			echo -e "${_warn} Claude Code install failed: $install_output${_reset}"
+			warn "Claude Code install failed: $install_output"
 		else
-			echo -e "${_success} Claude Code: installed${_reset}"
+			success "Claude Code: installed"
 		fi
 	fi
 ) &
@@ -85,43 +80,42 @@ if command -v go &>/dev/null; then
 		gopls_before=$(gopls version 2>/dev/null | head -1 || echo "none")
 		staticcheck_before=$(staticcheck -version 2>/dev/null | head -1 || echo "none")
 
-		go install golang.org/x/tools/gopls@latest 2>/dev/null || echo -e "${_warn} gopls update failed${_reset}"
-		go install honnef.co/go/tools/cmd/staticcheck@latest 2>/dev/null || echo -e "${_warn} staticcheck update failed${_reset}"
+		go install golang.org/x/tools/gopls@latest 2>/dev/null || warn "gopls update failed"
+		go install honnef.co/go/tools/cmd/staticcheck@latest 2>/dev/null || warn "staticcheck update failed"
 
 		gopls_after=$(gopls version 2>/dev/null | head -1 || echo "none")
 		staticcheck_after=$(staticcheck -version 2>/dev/null | head -1 || echo "none")
 
 		if [[ "$gopls_before" != "$gopls_after" || "$staticcheck_before" != "$staticcheck_after" ]]; then
-			[[ "$gopls_before" != "$gopls_after" ]] && echo -e "${_success} Updated: gopls${_reset}"
-			[[ "$staticcheck_before" != "$staticcheck_after" ]] && echo -e "${_success} Updated: staticcheck${_reset}"
+			[[ "$gopls_before" != "$gopls_after" ]] && success "Updated: gopls"
+			[[ "$staticcheck_before" != "$staticcheck_after" ]] && success "Updated: staticcheck"
 		else
-			echo -e "${_info} Go tools: up to date${_reset}"
+			info "Go tools: up to date"
 		fi
 	) &
 fi
 
-# mermaid-cli renders PNGs via puppeteer, which needs a chrome-headless-shell
-# build matching the version its bundled puppeteer-core pins. A mermaid-cli
-# upgrade moves that pin, so read it back rather than assuming @stable.
+# The pin moves with every mermaid-cli upgrade, so it is read back rather than
+# assumed to be @stable.
 if command -v mmdc &>/dev/null; then
 	(
 		revisions=$(npm root -g 2>/dev/null)/@mermaid-js/mermaid-cli/node_modules/puppeteer-core/lib/puppeteer/revisions.js
 		wanted=$(sed -n "s/.*'chrome-headless-shell': *'\([^']*\)'.*/\1/p" "$revisions" 2>/dev/null)
 
 		if [[ -z "$wanted" ]]; then
-			echo -e "${_warn} mermaid browser: could not read pinned version${_reset}"
+			warn "mermaid browser: could not read pinned version"
 			exit
 		fi
 
 		if [[ -d "$HOME/.cache/puppeteer/chrome-headless-shell/mac_arm-${wanted}" ]]; then
-			echo -e "${_info} mermaid browser: up to date${_reset}"
+			info "mermaid browser: up to date"
 			exit
 		fi
 
 		if npx --yes @puppeteer/browsers install "chrome-headless-shell@${wanted}" >/dev/null 2>&1; then
-			echo -e "${_success} mermaid browser: installed ${wanted}${_reset}"
+			success "mermaid browser: installed ${wanted}"
 		else
-			echo -e "${_warn} mermaid browser: install failed (${wanted})${_reset}"
+			warn "mermaid browser: install failed (${wanted})"
 		fi
 	) &
 fi

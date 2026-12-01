@@ -2,21 +2,13 @@
 
 # Some aliases credit: https://github.com/alrra/dotfiles/blob/main/src/git/gitconfig
 
-# Commit with message $1, and push
-# A `!` git alias runs with GIT_DIR exported, and GIT_DIR in the environment
-# overrides `git -C`. Inside a linked worktree that value is absolute, so every
-# `git -C "$other_repo" …` in this file silently acted on the worktree the alias
-# was invoked from instead of the directory named — a worktree's branch read as
-# its own wherever you pointed it, and `git wt-diff trunk` answered about the
-# wrong repository while printing the right path. From a main checkout git sets
-# GIT_DIR relative (".git"), which `-C` re-resolves correctly, which is why this
-# only ever misbehaved from inside a worktree.
-#
-# Unset here, at source time, so it covers every function in the file rather
-# than needing a line in each. Git aliases already run from the repository
-# toplevel, so discovery from the working directory finds the same repository.
+# A `!` git alias exports GIT_DIR, which overrides every `git -C` below — from a
+# linked worktree the value is absolute, so each one would act on the worktree
+# the alias was invoked from. Unset at source time to cover the whole file; git
+# aliases run from the repository toplevel, so discovery still finds it.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
+# Commit with message $1, and push
 commit() {
 	git commit -v -m "$1" && git push
 }
@@ -60,7 +52,6 @@ interactive_rebase() {
 	local DISTANCE
 	local COMMIT_COUNT
 	COMMIT_COUNT=$(git rev-list --count HEAD 2>/dev/null)
-	# Set $DISTANCE to $1 if it's a number, otherwise default to 10
 	if [ "$1" != "" ] && [ "$1" -eq "$1" ] 2>/dev/null; then
 		DISTANCE="$1"
 	else
@@ -73,11 +64,9 @@ interactive_rebase() {
 	git rebase --interactive HEAD~"$DISTANCE"
 }
 
-# The clone's own exclude file, shared by all its worktrees. --git-common-dir is
-# asked of git rather than built from --show-toplevel because a linked worktree's
-# git entry is a *file*, which no path can descend through; it resolves to the
-# main clone's git directory from anywhere in the repo, so every worktree writes
-# to the one file, which is what "only on this clone" means.
+# --git-common-dir, not --show-toplevel: a linked worktree's git entry is a
+# *file*, which no path can descend through. This resolves to the main clone's
+# git directory from anywhere, so every worktree writes to the one file.
 _local_exclude_file() {
 	local gitdir
 	gitdir=$(git rev-parse --path-format=absolute --git-common-dir) || return 1
@@ -107,7 +96,6 @@ pull_all() {
 # Rename a branch locally and remote. $1=OLD_NAME, $2=NEW_NAME
 # Credit: https://gist.github.com/DamirPorobic/5be1a47d11c2c7444ddb171d19b4919e
 rename_branch() {
-	# Check if the user has provided input
 	if [ $# -ne 2 ]; then
 		echo "usage: git rename-branch OLD_BRANCH_NAME NEW_BRANCH_NAME"
 		return 1
@@ -116,24 +104,20 @@ rename_branch() {
 	local old_name="$1"
 	local new_name="$2"
 
-	# Check if old branch exists locally
 	if ! git show-ref --quiet refs/heads/"$old_name"; then
 		echo "Local branch not found: $old_name"
 		return 1
 	fi
 
-	# Check if remote tracking exists
 	local has_remote=true
 	if ! git show-ref --quiet refs/remotes/origin/"$old_name"; then
 		echo "⚠ No remote tracking branch for $old_name, renaming locally only"
 		has_remote=false
 	fi
 
-	# Rename branch locally
 	echo "Renaming branch $old_name to $new_name"
 	git branch -m "$old_name" "$new_name"
 
-	# Push to remote if it existed
 	if [ "$has_remote" = true ]; then
 		git push origin --set-upstream "$new_name"
 		git push origin --delete "$old_name"
@@ -185,7 +169,6 @@ squash() {
 	# Collect all trailers (Co-authored-by, etc.) from commits being squashed
 	local trailers
 	trailers=$(git log --format='%(trailers:key=Co-authored-by,valueonly)' -n "$n" HEAD | grep -v '^$' | sort -u)
-	# Append trailers to message if any exist
 	if [[ -n "$trailers" ]]; then
 		message="$message"$'\n'
 		while IFS= read -r trailer; do
@@ -232,7 +215,7 @@ source "${SETUP:-$HOME/projects/setup}/lib/git.sh"
 
 # Creates what `claude --worktree NAME` would, so Claude Code adopts it rather
 # than making another. A session must use EnterWorktree instead: `git worktree
-# add` writes .git/worktrees, which the sandbox makes read-only.
+# add` writes .git/worktrees, which is read-only in the sandbox.
 wt_create() {
 	local name="${1:-}" root common dir startref
 	[[ -n "$name" ]] || {
@@ -299,7 +282,7 @@ _wt_path_for_branch() {
 # Stamps refs/review/<branch> at the reviewed tip, so a second run range-diffs
 # only what changed since the last look, amends and rebases included.
 wt_review() {
-	local want="${1:-}" wtdir branch basref wtbase mb stamp prev
+	local want="${1:-}" baseref="" wtdir branch basref wtbase mb stamp prev
 	local -a open_cmd=()
 
 	local here target arg_base
@@ -325,11 +308,15 @@ wt_review() {
 		return 1
 	}
 
-	basref=$(git_worktree_base_ref "$wtdir") || {
-		wtbase=$(git_worktree_base "$wtdir" || echo "<unset>")
-		echo "No ref to compare against: neither origin/$wtbase nor $wtbase exists." >&2
-		return 1
-	}
+	if [[ -n "$baseref" ]]; then
+		basref="$baseref"
+	else
+		basref=$(git_worktree_base_ref "$wtdir") || {
+			wtbase=$(git_worktree_base "$wtdir" || echo "<unset>")
+			echo "No ref to compare against: neither origin/$wtbase nor $wtbase exists." >&2
+			return 1
+		}
+	fi
 	mb=$(git -C "$wtdir" merge-base "$basref" HEAD 2>/dev/null) || {
 		echo "Cannot find a merge base between $basref and $branch." >&2
 		return 1
@@ -434,9 +421,8 @@ wt_diff() {
 		printf 'Reading "%s" as the base; no linked worktree has it checked out.\n' "$want"
 	fi
 	if [[ -z "$want" || -n "$arg_base" ]]; then
-		# Without this, a bare run in a main checkout diffed the checkout against
-		# its own upstream and reported "no files differ", reading as an empty
-		# branch rather than the wrong question.
+		# Unwarned, a bare run in a main checkout compares the checkout to its own
+		# upstream, and "no files differ" reads as an empty branch.
 		if [[ "$(git -C "$wtdir" rev-parse --absolute-git-dir 2>/dev/null)" == "$(git -C "$wtdir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ]]; then
 			echo "⚠ $wtdir is the main checkout, not a worktree." >&2
 			echo "  Naming one is probably what you meant: git wt-diff BRANCH  (git worktree list shows them)" >&2
@@ -496,8 +482,8 @@ wt_diff() {
 
 	if [[ "$mode" == patch ]]; then
 		out="$tmp/${branch//\//-}-vs-${baseref//\//-}.diff"
-		# Body first: a header written unconditionally made the no-difference
-		# case emit a patch containing only its own banner.
+		# Body first, so the no-difference case cannot emit a patch containing
+		# nothing but its own banner.
 		{
 			git -C "$wtdir" --no-pager diff "$mb" 2>/dev/null
 			# Untracked files as additions, so nothing is silently absent.
@@ -563,10 +549,9 @@ wt_diff() {
 # Whether a bare argument names a worktree to inspect or a ref to compare
 # against: "<dir>TAB<base>", base empty when it chose a worktree.
 #
-# Taken as a selector, `git wt-browse trunk` pointed at the main clone, since
-# that is where trunk is checked out, and reported on *that* directory. So an
-# argument selects a worktree only when its branch is checked out in a *linked*
-# worktree; anything else that resolves as a ref is the base.
+# An argument selects a worktree only when its branch is checked out in a
+# *linked* one; anything else that resolves as a ref is the base. Otherwise
+# `git wt-diff trunk` would select the main clone and report on that.
 _wt_target() {
 	local arg="$1" here="$2" path gitdir common
 	if [[ -z "$arg" ]]; then

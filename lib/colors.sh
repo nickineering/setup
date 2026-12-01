@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Terminal color and output helpers - sourced by run.sh and other scripts
 # shellcheck disable=SC2034  # Variables are used by sourcing scripts
+# Sourced by nearly every script here, directly or via another lib/ file
 
 reset='\033[0m'
 bold='\033[1m'
@@ -14,7 +14,6 @@ sky='\033[38;5;117m'
 white='\033[97m'
 yellow='\033[33m'
 
-# Output helpers — keep formatting out of step files
 info() { echo -e "${dim}· $1${reset}"; }
 action() { echo -e "${sky}› $1${reset}"; }
 warn() { echo -e "${yellow}⚠ $1${reset}"; }

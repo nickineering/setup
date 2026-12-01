@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # Variables like $yellow defined in lib/colors.sh
 
-# Extract the first word from a line, ignoring comments (lines starting with #)
 strip_comments() {
 	local first_word
 	first_word=$(echo "$1" | head -n1 | awk '{print $1;}')
@@ -9,7 +8,6 @@ strip_comments() {
 	echo "$first_word"
 }
 
-# Parse a state file into a newline-separated list, stripping comments and blanks
 parse_state_file() {
 	local file="$1"
 	[[ -f "$file" ]] || return 1
@@ -43,16 +41,14 @@ get_installed_npm_packages() {
 	fi
 }
 
-# Returns items in $2 that are NOT in $1
-# Note: arg order is (exclude, full) not (full, exclude)
 set_difference() {
-	local exclude="$1" full="$2"
-	[[ -z "$full" ]] && return
-	[[ -z "$exclude" ]] && {
-		echo "$full"
+	local minuend="$1" subtrahend="$2"
+	[[ -z "$minuend" ]] && return
+	[[ -z "$subtrahend" ]] && {
+		echo "$minuend"
 		return
 	}
-	echo "$full" | grep -vxF -f <(echo "$exclude") || true
+	echo "$minuend" | grep -vxF -f <(echo "$subtrahend") || true
 }
 
 # Keeps sudo credential cached until the parent process exits.

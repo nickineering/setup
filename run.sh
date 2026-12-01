@@ -1,14 +1,8 @@
 #!/opt/homebrew/bin/bash
 # shellcheck disable=SC2154 # Variables like $bold defined in lib/colors.sh
 
-# Unified setup script: initial setup and daily maintenance.
-# Safe to run anytime - all operations are idempotent or diff-based.
-#
-# Usage:
-#   run.sh [--clean] [--placeholders-only] [--skip N...] [--only N...]
-#
-# Step numbers match the [N/N] labels printed during a run and the step file
-# prefixes in steps/. The step list itself lives in lib/steps.sh (STEP_NAMES).
+# Unified setup script: initial setup and daily maintenance. Flags are documented
+# in usage() below; the step list lives in lib/steps.sh (STEP_NAMES).
 #
 # Configuration (set in ~/.env.sh):
 #   GITLAB_GROUP        - GitLab group/namespace to sync (optional)
@@ -19,11 +13,11 @@
 #   GITLAB_PLACEHOLDERS_ONLY - Non-empty to clone no new repos, mirroring them as
 #                         placeholder directories instead (optional)
 #   DOCK_IGNORE_APPS    - Pipe-separated apps to skip in Dock management (optional)
+#   LOGIN_IGNORE_APPS   - Pipe-separated apps to skip in login item checks (optional)
 
 set -euo pipefail
 
-# Sourced before flag parsing so parse errors can use error()/colors, and so
-# usage() can print the step table. STEP_TOTAL/STEP_NAMES come from steps.sh.
+# Flag parsing below needs error(), colors and the step table already defined.
 LIB="$(dirname "${BASH_SOURCE[0]}")/lib"
 # shellcheck source=lib/colors.sh
 source "$LIB/colors.sh"
@@ -59,14 +53,11 @@ Examples:
 EOF
 }
 
-# Parse flags
 export CLEAN_CACHES=false
 SKIP_STEPS=""
 ONLY_STEPS=""
 
-# Greedily consumes every following non-flag argument so all of "--skip 1,2",
-# "--skip 1, 2" and "--skip 1 2" work. Sets STEP_ARGS to the joined value and
-# STEP_ARGC to how many arguments were eaten.
+# Outputs: STEP_ARGS (joined value), STEP_ARGC (arguments consumed).
 collect_step_args() {
 	STEP_ARGS=""
 	STEP_ARGC=0
@@ -80,8 +71,6 @@ collect_step_args() {
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--clean) export CLEAN_CACHES=true ;;
-	# Exported, not forwarded: the sync reads it as the setting it mirrors, so
-	# the flag and ~/.env.sh cannot drift apart
 	--placeholders-only) export GITLAB_PLACEHOLDERS_ONLY=1 ;;
 	--skip | --only | --skip=* | --only=*)
 		flag="${1%%=*}"
@@ -112,7 +101,6 @@ while [[ $# -gt 0 ]]; do
 	shift
 done
 
-# Guard: refuse to run as root
 if [[ $EUID -eq 0 ]]; then
 	echo "Error: Do not run this script as root" >&2
 	exit 1
@@ -121,7 +109,6 @@ fi
 export SETUP="${HOME:?}/projects/setup"
 export DOTFILES="$SETUP/linked"
 
-# Validate critical paths exist before proceeding
 [[ -d "$SETUP" ]] || {
 	echo "Error: SETUP directory not found: $SETUP" >&2
 	exit 1
@@ -133,7 +120,6 @@ export DOTFILES="$SETUP/linked"
 
 cd "$SETUP"
 
-# Utilities
 source lib/backup.sh
 source lib/certs.sh
 source lib/links.sh
@@ -143,14 +129,11 @@ CA_BUNDLE_STALE=""
 # shellcheck disable=SC2034 # consumed by configure/certs.sh
 export_keychain_ca_bundle || CA_BUNDLE_STALE=1
 
-# Trap handler for cleanup on interruption
 CURRENT_STEP=""
 cleanup_on_exit() {
 	stop_sudo_keepalive 2>/dev/null || true
-	# Same `|| true` as in steps/12_privileged.sh: this runs from an EXIT trap
-	# under errexit, so a failing rm would cut the trap short. The warning then
-	# has to live here too — an interrupted run never reaches step 12's own
-	# check, and a plaintext password left behind must not be silent.
+	# Under errexit a failing rm would abandon the trap, leaving a plaintext
+	# password file behind with no warning.
 	rm -f "${SUDO_PASS_FILE:-}" "${ASKPASS_SCRIPT:-}" || true
 	if [[ -n "${SUDO_PASS_FILE:-}" && -e "${SUDO_PASS_FILE:-}" ]]; then
 		echo -e "${yellow}⚠ Could not remove ${SUDO_PASS_FILE} — it holds your sudo password in plain text. Delete it by hand.${reset}" >&2
@@ -169,7 +152,6 @@ cleanup_on_interrupt() {
 trap cleanup_on_exit EXIT
 trap cleanup_on_interrupt INT TERM
 
-# Step runner with counter and section grouping
 STEP_CURRENT=0
 
 run_step() {
@@ -193,9 +175,7 @@ section() {
 	echo ""
 }
 
-# Step 1 diffs the state files and steps 2/4/7/8/9/12 require its removed_*
-# vars. Skipping it means there is no diff, so declare them empty (the steps
-# treat empty as "nothing removed") rather than let `${removed_taps?}` abort.
+# Later steps read removed_* under `set -u`; only step 1 computes the diff.
 # shellcheck disable=SC2034 # consumed by sourced step files
 if step_disabled 1; then
 	removed_packages="" removed_casks="" removed_extensions=""

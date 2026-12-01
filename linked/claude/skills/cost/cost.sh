@@ -463,7 +463,6 @@ display_current_session() {
 		read -r cache_ratio
 	} <<<"$costs"
 
-	# Get all rates for the rates table
 	local all_rates
 	all_rates=$(python3 -c "
 import json
@@ -592,7 +591,6 @@ display_period() {
 			start_time=$(grep -o '"start_time"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" | head -1 | sed 's/.*"start_time"[[:space:]]*:[[:space:]]*"//;s/"//')
 			[[ -z "$sid" || -z "$start_time" ]] && continue
 
-			# Skip if already counted from running sessions
 			local already_counted=false
 			for r in "${session_results[@]+"${session_results[@]}"}"; do
 				if [[ "$r" == *"$sid"* ]]; then
@@ -662,7 +660,6 @@ display_period() {
 		read -r cache_ratio
 	} <<<"$costs"
 
-	# Get all rates for the rates table
 	local all_rates
 	all_rates=$(python3 -c "
 import json

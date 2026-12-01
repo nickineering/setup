@@ -2,27 +2,18 @@
 # shellcheck disable=SC2154 # Variables like $yellow defined in lib/colors.sh
 # Sourced by run.sh (requires lib/colors.sh, lib/backup.sh)
 
-# Install custom Firefox settings
 FIREFOX_FOLDER="$HOME/Library/Application Support/Firefox/Profiles"
 if [ ! -d "$FIREFOX_FOLDER" ]; then
-	# Firefox not launched yet - run.sh will remind user at the end
+	# The profile folder appears on Firefox's first launch; run.sh says so at the end.
 	export FIREFOX_NEEDS_SETUP=1
 elif [ ! -r "$FIREFOX_FOLDER" ]; then
-	# macOS withholds Firefox's profile data from processes without Full Disk
-	# Access. The directory still stats, so -d above passes and every attempt to
-	# read it fails with EPERM.
-	#
-	# This is what made the whole run die here, silently: the old code listed the
-	# directory with `find ... 2>/dev/null | head -n1`, so the EPERM went to
-	# /dev/null, pipefail turned find's non-zero status into a failed command
-	# substitution, and errexit took run.sh down with it. No message, no step 10.
-	# Reported rather than hidden, because it is fixable and the user has to know.
+	# Without Full Disk Access the directory still stats, so -d passes above and
+	# only the read fails. Reported, not hidden: the user can fix it.
 	warn "Cannot read $FIREFOX_FOLDER - macOS is withholding access"
 	echo -e "  ${dim}Grant your terminal Full Disk Access in System Settings > Privacy & Security, then re-run.${reset}"
 else
-	# A glob rather than `find | head`: no pipeline, so nothing for pipefail to
-	# trip over, and no second process whose early exit can SIGPIPE the first.
-	# nullglob is restored afterwards because this file is sourced into run.sh.
+	# A glob, not `find | head`: no pipeline for pipefail to trip over. nullglob
+	# is restored afterwards because this file is sourced into run.sh.
 	firefox_had_nullglob=0
 	if shopt -q nullglob; then firefox_had_nullglob=1; fi
 	shopt -s nullglob

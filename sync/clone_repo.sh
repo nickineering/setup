@@ -22,9 +22,7 @@ _retry() {
 		if output=$("$@" 2>&1); then
 			return 0
 		fi
-		# A host we have no credential for will not start having one 30s of backoff
-		# later, and every repo hits it at once — so give up on the first attempt and
-		# let the caller report it.
+		# Backoff cannot conjure a credential, and every repo hits this at once.
 		if echo "$output" | grep -q "could not read Username\|terminal prompts disabled"; then
 			break
 		fi
@@ -34,12 +32,10 @@ _retry() {
 	return 1
 }
 
-# Extract a short reason from git/glab error output
 _error_reason() {
 	local output="$1"
-	# Credentials first, and status codes only where they are reported as such. A bare
-	# "500" match hits any path or repo name containing those digits — the clone
-	# directory alone was enough to turn a missing credential into "server error".
+	# Credentials first, and status codes only where reported as such: a bare
+	# "500" would match any path or repo name containing those digits.
 	if echo "$output" | grep -qi "could not read Username\|terminal prompts disabled\|Authentication failed"; then
 		echo "no credential for the clone host"
 	elif echo "$output" | grep -qE 'error: (500|502|503)|(500|502|503) (Internal|Bad Gateway|Service Unavailable)'; then
@@ -55,25 +51,17 @@ _error_reason() {
 	fi
 }
 
-# A clone must never wait on a prompt: these run in parallel, so 20 of them would
-# race for one tty and wedge the run instead of reporting anything. Failing fast
-# turns a missing credential into a line in the error summary.
-#
-# An instance that reports clone URLs on a different hostname than the one queried
-# is handled at the git level by configure/git.sh, not here.
+# These run in parallel, so a prompt would have 20 clones racing for one tty and
+# wedging the run. Failing fast makes it a line in the error summary instead.
+# Clone URLs on an unexpected hostname are handled in configure/git.sh.
 export GIT_TERMINAL_PROMPT=0
 
 mkdir -p "$dir/$(dirname "$repo")"
 
-# A placeholder standing in for this repo has to go before the clone: git refuses
-# to clone into a directory that is not empty, and a directory holding nothing
-# but the marker is exactly what the clone is here to replace. Anything else in
-# it makes _remove_placeholder refuse, and the clone then reports the real
-# reason rather than this script deciding what was worth losing.
-#
-# Silenced because this script's stderr is the caller's list of failed clones:
-# one line from trash there would report a repo that cloned perfectly well as
-# having failed, with the removal's complaint as its reason.
+# The placeholder has to go first: git refuses to clone into a non-empty
+# directory. Anything else in there makes _remove_placeholder refuse, leaving
+# the clone to report the real reason. Silenced because this script's stderr is
+# the caller's list of failed clones.
 if _is_placeholder "$dir/$repo"; then
 	_remove_placeholder "$dir/$repo" 2>/dev/null || true
 fi

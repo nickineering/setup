@@ -394,6 +394,7 @@ Each run upgrades:
 | `scripts/`   | Python helpers linked into `~/.local/bin`       |
 | `sync/`      | GitLab repo sync scripts                        |
 | `lib/`       | Shared utilities                                |
+| `docs/adr/`  | Why the non-obvious decisions are what they are |
 
 ## State Files
 

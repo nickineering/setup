@@ -1,16 +1,13 @@
 #!/usr/bin/env bats
 # Coverage for the per-tool scripts in configure/.
 #
-# firefox.sh is the one with history. It used to find the profile directory with
-# `find ... 2>/dev/null | head -n1`, and macOS withholds Firefox's profile data
-# from a terminal without Full Disk Access while still letting the directory
-# stat. So `-d` passed, find got EPERM, `2>/dev/null` swallowed the message,
-# pipefail turned find's status into a failed command substitution, and errexit
-# took the whole run down between step 9 and step 10 with nothing printed.
+# firefox.sh carries the load-bearing case: macOS withholds Firefox's profile
+# data from a terminal without Full Disk Access while still letting the
+# directory stat, so an unreadable profile directory must be reported rather
+# than take the whole run down. Every branch is pinned below.
 #
-# Each branch is pinned below; the unreadable case is the regression test. The
-# runner mirrors how run.sh sources these files — same shell options, same libs
-# in scope — so a failure fails here the way it would in a real run.
+# The runner mirrors how run.sh sources these files — same shell options, same
+# libs in scope — so a failure fails here the way it would in a real run.
 
 load test_helper
 

@@ -3,8 +3,7 @@
 #
 # The terraform tests stub the real binary via a fixture on PATH, so they need
 # no terraform install. The negative controls matter as much as the positive
-# ones: they prove the AWS gate narrowed to credential-free subcommands rather
-# than opening up.
+# ones: they pin that the AWS gate covers only credential-free subcommands.
 
 load test_helper
 
@@ -91,14 +90,9 @@ setup() {
 
 # --- Negative controls: the credential gate still holds ---
 #
-# The approval half of this wrapper is gone. permissions.ask now covers apply,
-# destroy, import and the state rewrites, and it matches inside chains and
-# subshells — which the CLAUDE_APPROVED flag never did, because terminator.sh
-# exported it into every tool call, so a nested `make deploy -> terraform apply`
-# saw it set exactly as a direct call did.
-#
-# What these pin is the half that remains (a write needs a granted profile) and
-# that the read-only classification did not quietly widen to let writes through.
+# Approval is permissions.ask's job, since those rules match inside chains and
+# subshells. These pin what the wrapper still owns: a write needs a granted
+# profile, and the read-only list must not widen to let writes through.
 
 @test "terraform state rm runs with a granted profile, as state list does" {
 	echo "eon-dev" >"$STATE_FILE"
@@ -270,19 +264,14 @@ setup() {
 
 # --- Only aws and terraform are wrapped; there are no rm, git, ssh or dd cases ---
 #
-# Why those four are not wrapped, so nobody adds one back:
+# Why those four must not get a wrapper, so nobody adds one back — see
+# docs/adr/0005-command-hook-covers-aws-only.md:
 #
-#   rm   covered three times over — `Bash(rm *)` in permissions.ask, Claude
-#        Code's critical-path protection (which no allow rule overrides, and
-#        which catches `rm -rf "$VAR"/*` and `bash -c 'rm -rf ~'`), and the
-#        sandbox refusing the write. A location-gated wrapper on top of that
-#        refuses *after* the user has approved, which teaches people to work
-#        around it — it broke this repo's own mktemp cleanup in
-#        steps/12_privileged.sh.
-#   git  a wrapper gate cannot work here: anything it keys on, such as an
-#        environment flag set at launch, is present in every tool call, so the
-#        gate is open at the top level and never sees the nested writes it
-#        would be written for. `git push` is a permissions.ask rule instead.
-#   ssh  unreachable: plain ssh ignores the sandbox's proxy variables and
-#        cannot open a connection at all.
+#   rm   already covered by permissions.ask, Claude Code's critical-path
+#        protection and the sandbox. A wrapper refuses *after* the user has
+#        approved, which only teaches people to work around it.
+#   git  a wrapper gate keys on something set at launch, which is therefore
+#        present in every tool call — open at the top level, and blind to the
+#        nested writes it would be written for.
+#   ssh  unreachable: plain ssh ignores the sandbox's proxy variables.
 #   dd   a permissions.ask rule.

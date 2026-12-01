@@ -1,6 +1,5 @@
 /* Mermaid Branding */
 
-/* Font - use system font by family name */
 *, text {
   font-family:
     "Haas Grot Disp R", "Helvetica Neue", Helvetica, Arial, sans-serif
@@ -17,8 +16,7 @@ svg .node rect {
   ry: 12px;
 }
 
-/* Edge labels - solid white background to fully cover lines */
-/* Mermaid sets opacity:0.5 by default - override it */
+/* Mermaid defaults these to opacity 0.5, which lets lines show through */
 .edgeLabel rect,
 .edgeLabel .label rect {
   fill: #ffffff !important;
@@ -26,7 +24,6 @@ svg .node rect {
   stroke: none !important;
 }
 
-/* All lines 2px thick */
 .cluster rect,
 .cluster polygon,
 .edgePath path,

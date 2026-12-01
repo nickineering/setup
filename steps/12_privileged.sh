@@ -12,7 +12,7 @@ CURRENT_STEP=""
 outdated_casks=$(brew outdated --cask --greedy 2>/dev/null || true)
 desired_casks=$(parse_state_file "$SETUP/state/brew_casks.txt")
 installed_casks=$(get_installed_casks)
-missing_casks=$(set_difference "$installed_casks" "$desired_casks")
+missing_casks=$(set_difference "$desired_casks" "$installed_casks")
 
 # Casks where brew says "installed" but the .app isn't actually in /Applications
 zombie_casks=""
@@ -137,24 +137,11 @@ fi
 
 # ── Cleanup ────────────────────────────────────────────────────────────────
 
-# SUDO_PASS_FILE holds the sudo password in plain text, so it has to be *unlinked*
-# rather than trashed — a trashed secret survives until the Trash is next emptied.
-# Both paths come from mktemp and so live under $TMPDIR, which the sandbox allows
-# writes to. There used to be an rm PATH wrapper restricting rm to the temp
-# directories, and this call was the thing it kept breaking; it is gone now.
-# The `|| true` is what makes the check below reachable. run.sh sets -euo
-# pipefail and sources this file, so a failing rm would abort the whole run on
-# this line — exactly in the case the warning exists for. Without it, a failure
-# to unlink would exit silently with the plaintext password still on disk.
+# rm, not trash: a trashed secret survives until the Trash is next emptied.
+# `|| true` keeps the checks below reachable — this file is sourced under
+# errexit, so a failed rm would end the run in exactly the case they warn about.
 rm -f "${SUDO_PASS_FILE:-}" "${ASKPASS_SCRIPT:-}" || true
 
-# Verified rather than assumed: this removal failed silently for a while, because
-# the wrapper used to deny rm outright and the step prints its own success summary
-# before this line runs. A secret left on disk must be loud.
-#
-# The two files are reported separately because only SUDO_PASS_FILE contains the
-# password; ASKPASS_SCRIPT just cats it. Claiming otherwise would send someone
-# hunting for a secret in a file that never held one.
 if [[ -n "${SUDO_PASS_FILE:-}" && -e "${SUDO_PASS_FILE:-}" ]]; then
 	warn "Could not remove $SUDO_PASS_FILE — it holds your sudo password in plain text. Delete it by hand."
 fi

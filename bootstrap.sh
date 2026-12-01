@@ -27,7 +27,7 @@ cleanup_on_interrupt() {
 }
 trap cleanup_on_interrupt INT TERM
 
-# Colors — must match lib/colors.sh values
+# Duplicated from lib/colors.sh, which is not on disk until step 3 clones it.
 green='\033[92m'
 yellow='\033[33m'
 bold='\033[1m'
@@ -60,8 +60,7 @@ run_step "Installing Homebrew"
 if command -v brew >/dev/null 2>&1; then
 	info "Already installed"
 else
-	# Homebrew's installer needs sudo. Cache the credential now so
-	# NONINTERACTIVE mode doesn't fail with a misleading "not an admin" error.
+	# Without a cached credential, NONINTERACTIVE install fails as "not an admin".
 	sudo -v
 	HOMEBREW_INSTALL_SCRIPT=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
 	if [ "$HOMEBREW_INSTALL_SCRIPT" = "" ]; then

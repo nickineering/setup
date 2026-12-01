@@ -71,10 +71,10 @@ EOF
 # set_difference tests
 # ============================================
 
-@test "set_difference: finds items only in second list" {
-	list1=$'apple\nbanana\ncherry'
-	list2=$'apple\nbanana\ncherry\ndate'
-	run set_difference "$list1" "$list2"
+@test "set_difference: finds items only in the first list" {
+	desired=$'apple\nbanana\ncherry\ndate'
+	installed=$'apple\nbanana\ncherry'
+	run set_difference "$desired" "$installed"
 	[[ "$status" -eq 0 ]]
 	[[ "$output" == "date" ]]
 }
@@ -87,33 +87,32 @@ EOF
 }
 
 @test "set_difference: handles empty first list" {
-	list2=$'apple\nbanana'
-	run set_difference "" "$list2"
-	[[ "$status" -eq 0 ]]
-	[[ "$output" == "$list2" ]]
-}
-
-@test "set_difference: handles empty second list" {
-	list1=$'apple\nbanana'
-	run set_difference "$list1" ""
+	installed=$'apple\nbanana'
+	run set_difference "" "$installed"
 	[[ "$status" -eq 0 ]]
 	[[ -z "$output" ]]
 }
 
+@test "set_difference: handles empty second list" {
+	desired=$'apple\nbanana'
+	run set_difference "$desired" ""
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == "$desired" ]]
+}
+
 @test "set_difference: finds multiple missing items" {
-	list1=$'apple'
-	list2=$'apple\nbanana\ncherry'
-	run set_difference "$list1" "$list2"
+	desired=$'apple\nbanana\ncherry'
+	installed=$'apple'
+	run set_difference "$desired" "$installed"
 	[[ "$status" -eq 0 ]]
 	[[ "${lines[0]}" == "banana" ]]
 	[[ "${lines[1]}" == "cherry" ]]
 }
 
-@test "set_difference: works for finding removals (reversed args)" {
+@test "set_difference: finds removals when given old then new" {
 	old=$'apple\nbanana\ncherry'
 	new=$'apple\ncherry'
-	# set_difference "$new" "$old" = items in old but not new = removed
-	run set_difference "$new" "$old"
+	run set_difference "$old" "$new"
 	[[ "$status" -eq 0 ]]
 	[[ "$output" == "banana" ]]
 }
@@ -144,7 +143,6 @@ EOF
 	fi
 	run get_installed_extensions
 	[[ "$status" -eq 0 ]]
-	# Verify lowercase
 	lowercase=$(echo "$output" | tr '[:upper:]' '[:lower:]')
 	[[ "$output" == "$lowercase" ]]
 }

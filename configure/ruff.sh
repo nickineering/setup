@@ -30,7 +30,7 @@ if ! ln -sf "$RUFF_BASE" "$RUFF_DIR/ruff.toml"; then
 	warn "Failed to link Ruff config" >&2
 fi
 
-# Install shell completions for ruff - requires code in .zshrc
+# Only found because linked/.zshrc puts ~/.zfunc on fpath.
 mkdir -p ~/.zfunc
 if ! ruff generate-shell-completion zsh >~/.zfunc/_ruff; then
 	warn "Failed to generate Ruff shell completions"

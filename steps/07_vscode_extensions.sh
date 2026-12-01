@@ -8,20 +8,19 @@
 if command -v code &>/dev/null; then
 	desired_extensions=$(parse_state_file "$SETUP/state/vscode_extensions.txt" | tr '[:upper:]' '[:lower:]')
 	installed_extensions=$(get_installed_extensions)
-	missing_extensions=$(set_difference "$installed_extensions" "$desired_extensions")
+	missing_extensions=$(set_difference "$desired_extensions" "$installed_extensions")
 	if [[ -n "$missing_extensions" ]]; then
 		install_missing extension "$missing_extensions"
 	else
 		info "All extensions installed"
 	fi
-	# Handle removals from state file changes
 	[[ -n "$removed_extensions" ]] && prompt_uninstall extension "$removed_extensions"
 	echo ""
 
 	action "Updating extensions..."
 	update_output=$(NODE_NO_WARNINGS=1 code --update-extensions 2>&1)
 	if echo "$update_output" | grep -q "ENOTEMPTY"; then
-		# Transient race condition in VSCode CLI — retry once
+		# ENOTEMPTY is a transient race in the VSCode CLI.
 		sleep 2
 		update_output=$(NODE_NO_WARNINGS=1 code --update-extensions 2>&1)
 	fi

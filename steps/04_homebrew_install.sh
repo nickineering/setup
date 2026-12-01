@@ -8,7 +8,7 @@
 
 desired_packages=$(parse_state_file "$SETUP/state/brew_packages.txt")
 installed_packages=$(get_installed_packages)
-missing_packages=$(set_difference "$installed_packages" "$desired_packages")
+missing_packages=$(set_difference "$desired_packages" "$installed_packages")
 if [[ -n "$missing_packages" ]]; then
 	install_missing package "$missing_packages"
 else

@@ -19,7 +19,7 @@ export PATH="$HOMEBREW_PREFIX/opt/gnu-indent/libexec/gnubin:$PATH"
 export PATH="$HOMEBREW_PREFIX/opt/make/libexec/gnubin:$PATH"
 export PATH="$HOMEBREW_PREFIX/opt/unzip/bin:$PATH"
 
-# Needed for uv
+# Where uv and the scripts/ helpers are installed
 export PATH="$HOME/.local/bin:$PATH"
 
 # Correct mistyped commands with "fuck". Interactive only, and needs the shell
@@ -36,10 +36,7 @@ case $- in
 	;;
 esac
 
-# Easy access to this repo
 export SETUP=~/projects/setup
-
-# Easy access to the dotfiles folder
 export DOTFILES=~/projects/setup/linked
 
 # shellcheck disable=SC1091
@@ -48,11 +45,9 @@ if [ -f "$KEYCHAIN_CA_BUNDLE" ]; then
 	export NODE_EXTRA_CA_CERTS="$KEYCHAIN_CA_BUNDLE"
 fi
 
-# Load handy aliases
 # shellcheck disable=SC1090 # Can't follow dynamic source path
 source "$DOTFILES/shell_aliases.sh"
 
-# Load handy functions
 # shellcheck disable=SC1090 # Can't follow dynamic source path
 source "$DOTFILES/shell_functions.sh"
 

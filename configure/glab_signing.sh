@@ -8,17 +8,15 @@ local_gitconfig="$HOME/work/.gitconfig"
 
 mkdir -p "$HOME/work"
 
-# Publish the signing key to whichever instance glab points at. Deliberately not
-# guarded by the local-config check below: GPG keys are per-account, so a key
-# already recorded in ~/work/.gitconfig still has to be uploaded when the instance
-# changes — otherwise every commit silently shows as Unverified.
+# Must stay outside the local-config guard below: keys are per-account, so one
+# already in ~/work/.gitconfig still needs uploading when the instance changes,
+# or every commit shows as Unverified.
 publish_gpg_key() {
 	local key_id="$1" gpg_pubkey key_fingerprint
 	gpg_pubkey=$(gpg --armor --export "$key_id")
 
-	# Checked against GITLAB_HOST, because that is where the api calls below land. A
-	# bare status passes as long as any host is authenticated, which would send us on
-	# to a POST that fails for the one host that matters.
+	# Scoped to the host the api calls below land on: a bare status passes when
+	# any other host is authenticated, and the POST would then fail.
 	local glab_host_args=()
 	[[ -n "${GITLAB_HOST:-}" ]] && glab_host_args=(--hostname "$GITLAB_HOST")
 	if ! glab auth status "${glab_host_args[@]}" &>/dev/null; then
@@ -53,7 +51,6 @@ if [[ -n "$existing_key" ]]; then
 	return 0
 fi
 
-# Prompt for work email if not already set
 work_email=""
 if [[ -f "$local_gitconfig" ]]; then
 	work_email=$(git config --file "$local_gitconfig" user.email 2>/dev/null || echo "")

@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
 # Tests for setup scripts
 
-# Load shared helpers (sources utility functions)
 load test_helper
 
 setup() {
@@ -13,7 +12,7 @@ setup() {
 }
 
 # ============================================
-# strip_comments.sh tests
+# strip_comments tests (lib/packages.sh)
 # ============================================
 
 @test "strip_comments: removes comment after space" {
@@ -71,7 +70,7 @@ setup() {
 }
 
 # ============================================
-# backup_or_delete.sh tests
+# backup_or_delete tests (lib/backup.sh)
 # ============================================
 
 @test "backup_or_delete: regular file creates timestamped backup" {
@@ -80,10 +79,8 @@ setup() {
 	run backup_or_delete "$TEST_DIR/testfile.txt"
 	[[ "$status" -eq 0 ]]
 
-	# Original should be gone
 	[[ ! -e "$TEST_DIR/testfile.txt" ]]
 
-	# Backup should exist with timestamp pattern
 	run ls "$BACKUPS"/testfile.txt.backup.*
 	[[ "$status" -eq 0 ]]
 	[[ ${#lines[@]} -ge 1 ]]
@@ -262,7 +259,6 @@ setup() {
 # ============================================
 
 @test "PROTECTED_PACKAGES includes critical packages" {
-	# Verify the protected list contains packages the script needs to run
 	[[ "$PROTECTED_PACKAGES" == *"bash"* ]]
 	[[ "$PROTECTED_PACKAGES" == *"git"* ]]
 	[[ "$PROTECTED_PACKAGES" == *"curl"* ]]

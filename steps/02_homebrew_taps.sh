@@ -3,18 +3,17 @@
 #
 # Registers third-party taps from state file, removes taps deleted from state.
 # Must run before install/upgrade so packages from these taps are resolvable.
-# Trust is granted first, scoped per brew_trusted_formulae.txt where a tap needs
-# it, since Homebrew decides what to parse at tap time from what it trusts.
+# For why trust is granted before tapping and narrowed per formula, see
+# docs/adr/0002-narrow-homebrew-tap-trust.md.
 
 : "${SETUP:?}" "${removed_taps?}"
 
 desired_taps=$(parse_state_file "$SETUP/state/brew_taps.txt")
 trusted_formulae=$(parse_state_file "$SETUP/state/brew_trusted_formulae.txt" || true)
 installed_taps=$(brew tap 2>/dev/null)
-missing_taps=$(set_difference "$installed_taps" "$desired_taps")
+missing_taps=$(set_difference "$desired_taps" "$installed_taps")
 
-# Formula-level trust entries belonging to one tap, as owner/repo/formula lines.
-# Matched by prefix rather than grep so a tap name is never read as a pattern.
+# Prefix-matched rather than grepped, so a tap name is never read as a pattern.
 narrow_trust_for() {
 	local tap="$1" entry
 	while IFS= read -r entry; do
@@ -24,10 +23,8 @@ narrow_trust_for() {
 	done <<<"$trusted_formulae"
 }
 
-# Reports a `brew trust`/`untrust` failure rather than hiding it. These exit 0
-# for names that don't exist, so this won't catch a typo — it catches Homebrew
-# too old to have the command, which would otherwise surface as an unexplained
-# tap failure further down.
+# brew trust exits 0 for names that don't exist, so the only failure this
+# surfaces is a brew too old for the command.
 run_trust() {
 	local output
 	output=$(brew "$@" 2>&1) || {
@@ -36,7 +33,6 @@ run_trust() {
 	}
 }
 
-# Grants a tap the narrowest trust its state entry allows.
 grant_trust() {
 	local tap="$1" narrow formula
 	narrow=$(narrow_trust_for "$tap")
@@ -51,10 +47,8 @@ grant_trust() {
 	done <<<"$narrow"
 }
 
-# Revokes every entry a tap holds, so trust never outlives the tap it was
-# granted for. Formula entries are read back from the trust store rather than
-# the state file: a tap being dropped leaves both state files at once, and a tap
-# that failed to land may hold trust the state file no longer explains.
+# Entries come from the trust store, not the state file, which by now may no
+# longer list the tap being revoked.
 revoke_trust() {
 	local tap="$1" entry
 	brew untrust --tap "$tap" &>/dev/null || true
@@ -69,11 +63,7 @@ trusted_formulae_in_store() {
 		jq -r --arg prefix "${1}/" '.formulae // [] | .[] | select(startswith($prefix))' 2>/dev/null || true
 }
 
-# Trust before tapping: `brew tap` parses every *trusted* file in a tap and
-# refuses the whole tap if any one of them fails to load, so a tap carrying an
-# unrelated broken cask cannot be tapped while trusted wholesale. Narrowing
-# trust to the formulae we actually use leaves those files untrusted and unread,
-# and keeps validation on for everything we do install.
+# Must stay ahead of the tap loop below: brew tap parses what it already trusts.
 while IFS= read -r tap <&3; do
 	[[ -z "$tap" ]] && continue
 	grant_trust "$tap"
@@ -87,15 +77,13 @@ if [[ -n "$missing_taps" ]]; then
 		tap_output=$(brew tap "$tap" 2>&1 </dev/null) || {
 			warn "Failed to tap ${tap}"
 			echo "    ${tap_output//$'\n'/$'\n'    }"
-			# Trust was granted ahead of the tap that never landed; take it back
-			# so a name that becomes real later isn't already pre-trusted.
+			# Leaves no pre-trust behind for a name that becomes real later.
 			revoke_trust "$tap"
 		}
 		((taps_added++)) || true
 	done 3<<<"$missing_taps"
 fi
 
-# Remove taps deleted from state file
 if [[ -n "$removed_taps" ]]; then
 	while IFS= read -r tap <&3; do
 		[[ -z "$tap" ]] && continue

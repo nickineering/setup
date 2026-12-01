@@ -1,14 +1,11 @@
 #!/opt/homebrew/bin/bash
 
-# Git helpers shared by the dotfile functions and the repo sync. They must agree
-# on which branch the main clone owns, or `git wt` and the sync disagree about
-# what is safe to check out in a worktree.
+# Sourced by linked/git_functions.sh, sync/sync_repo.sh and steps/09.
+# Both callers must agree on this — see docs/adr/0001-trunk-detection-is-shared.md.
 
-# The branch names this org uses as a trunk, in the order it prefers them.
-# origin/HEAD usually points at main, so develop has to be checked first.
+# Order matters: origin/HEAD usually points at main, so develop must win.
 GIT_TRUNK_BRANCHES=(develop main trunk)
 
-# $1=DIRECTORY / default=cwd for all of these
 git_default_branch() {
 	local dir="${1:-.}" branch
 	for branch in "${GIT_TRUNK_BRANCHES[@]}"; do
