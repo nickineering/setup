@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # KEYCHAIN_CA_BUNDLE is used by sourcing scripts
+# Sourced by run.sh and by linked/.profile.sh, so every shell gets the bundle
 
 KEYCHAIN_CA_BUNDLE="${XDG_CONFIG_HOME:-$HOME/.config}/certs/keychain-ca.pem"
 

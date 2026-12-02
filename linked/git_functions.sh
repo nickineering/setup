@@ -1,5 +1,12 @@
 #!/opt/homebrew/bin/bash
 
+# ------------------------------------------------------------------------------------ #
+# !                                STAY AWAY, SECRETS!
+# This file is committed to version control and sourced by the aliases in
+# git_aliases.ini, which git runs under sh.
+# Add secrets and device specific configuration to ~/.env.sh instead.
+# ------------------------------------------------------------------------------------ #
+
 # Some aliases credit: https://github.com/alrra/dotfiles/blob/main/src/git/gitconfig
 
 # A `!` git alias exports GIT_DIR, which overrides every `git -C` below — from a

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # Colors like $bold/$dim come from lib/colors.sh
-# Requires lib/colors.sh for error().
+# Sourced by run.sh. Requires lib/colors.sh for error().
 
 # Order and length must match the run_step calls in run.sh.
 STEP_NAMES=(

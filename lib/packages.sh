@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # Variables like $yellow defined in lib/colors.sh
+# Sourced by run.sh; its helpers are used by the step files run.sh sources
 
 strip_comments() {
 	local first_word
