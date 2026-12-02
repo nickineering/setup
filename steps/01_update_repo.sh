@@ -1,41 +1,52 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2154
 #
-# Snapshots state files before/after git pull to detect what was added or removed.
+# Snapshots state files before the pull to detect what was removed upstream.
 # The removed_* variables are consumed by steps 2, 4, 7, 8, 9 and 12.
+#
+# A pull that moves HEAD must re-exec the run rather than carry on against the
+# libraries this process sourced beforehand — see
+# docs/adr/0006-the-run-reexecs-after-a-pull.md.
 
 : "${SETUP:?}"
 
-# Capture state before pull
-old_packages=$(parse_state_file "$SETUP/state/brew_packages.txt")
-old_casks=$(parse_state_file "$SETUP/state/brew_casks.txt")
-old_extensions=$(parse_state_file "$SETUP/state/vscode_extensions.txt" | tr '[:upper:]' '[:lower:]')
-old_npm=$(parse_state_file "$SETUP/state/npm_packages.txt")
-old_links=$(parse_state_file "$SETUP/state/linked_files.txt")
-old_taps=$(parse_state_file "$SETUP/state/brew_taps.txt")
+if [[ -z "${SETUP_PRE_PULL_STATE:-}" ]]; then
+	SETUP_PRE_PULL_STATE=$(mktemp -d "${TMPDIR:-/tmp}/setup-state.XXXXXX")
+	export SETUP_PRE_PULL_STATE
+	cp "$SETUP"/state/*.txt "$SETUP_PRE_PULL_STATE/"
 
-pull_output=$(git -C "$SETUP" pull 2>&1) || {
-	warn "git pull failed (local changes?) - state file changes won't be detected"
-}
-if [[ "$pull_output" == "Already up to date." ]]; then
-	info "Up to date"
-else
-	echo "$pull_output"
+	head_before=$(git -C "$SETUP" rev-parse HEAD)
+	pull_output=$(git -C "$SETUP" pull 2>&1) || {
+		warn "git pull failed (local changes?) - state file changes won't be detected"
+	}
+	if [[ "$pull_output" == "Already up to date." ]]; then
+		info "Up to date"
+	else
+		echo "$pull_output"
+	fi
+
+	if [[ "$(git -C "$SETUP" rev-parse HEAD)" != "$head_before" ]]; then
+		action "Restarting on the updated code"
+		exec "$SETUP/run.sh" "${RUN_ARGS[@]}"
+	fi
 fi
 
-# Capture state after pull
-new_packages=$(parse_state_file "$SETUP/state/brew_packages.txt")
-new_casks=$(parse_state_file "$SETUP/state/brew_casks.txt")
-new_extensions=$(parse_state_file "$SETUP/state/vscode_extensions.txt" | tr '[:upper:]' '[:lower:]')
-new_npm=$(parse_state_file "$SETUP/state/npm_packages.txt")
-new_links=$(parse_state_file "$SETUP/state/linked_files.txt")
-new_taps=$(parse_state_file "$SETUP/state/brew_taps.txt")
+lowercase() { tr '[:upper:]' '[:lower:]'; }
 
-# Items present in old state but absent from new = removed upstream
-removed_packages=$(set_difference "$old_packages" "$new_packages")
-removed_casks=$(set_difference "$old_casks" "$new_casks")
-removed_extensions=$(set_difference "$old_extensions" "$new_extensions")
-removed_npm=$(set_difference "$old_npm" "$new_npm")
-removed_links=$(set_difference "$old_links" "$new_links")
-removed_taps=$(set_difference "$old_taps" "$new_taps")
+removed_from_state() {
+	local file="$1" normalize="${2:-cat}"
+	set_difference \
+		"$(parse_state_file "$SETUP_PRE_PULL_STATE/$file" | "$normalize")" \
+		"$(parse_state_file "$SETUP/state/$file" | "$normalize")"
+}
+
+removed_packages=$(removed_from_state brew_packages.txt)
+removed_casks=$(removed_from_state brew_casks.txt)
+removed_extensions=$(removed_from_state vscode_extensions.txt lowercase)
+removed_npm=$(removed_from_state npm_packages.txt)
+removed_links=$(removed_from_state linked_files.txt)
+removed_taps=$(removed_from_state brew_taps.txt)
+
+rm -rf "$SETUP_PRE_PULL_STATE"
+unset SETUP_PRE_PULL_STATE
 echo ""

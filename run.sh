@@ -57,6 +57,9 @@ export CLEAN_CACHES=false
 SKIP_STEPS=""
 ONLY_STEPS=""
 
+# shellcheck disable=SC2034 # replayed by steps/01_update_repo.sh on re-exec
+RUN_ARGS=("$@")
+
 # Outputs: STEP_ARGS (joined value), STEP_ARGC (arguments consumed).
 collect_step_args() {
 	STEP_ARGS=""
@@ -137,6 +140,9 @@ cleanup_on_exit() {
 	rm -f "${SUDO_PASS_FILE:-}" "${ASKPASS_SCRIPT:-}" || true
 	if [[ -n "${SUDO_PASS_FILE:-}" && -e "${SUDO_PASS_FILE:-}" ]]; then
 		echo -e "${yellow}⚠ Could not remove ${SUDO_PASS_FILE} — it holds your sudo password in plain text. Delete it by hand.${reset}" >&2
+	fi
+	if [[ -n "${SETUP_PRE_PULL_STATE:-}" ]]; then
+		rm -rf "$SETUP_PRE_PULL_STATE" || true
 	fi
 }
 cleanup_on_interrupt() {

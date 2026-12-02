@@ -11,3 +11,4 @@ carrying the reasoning inline.
 | [0003](0003-cache-cleanup-tiers.md)          | Caches are cleared, prompted for, or left alone                |
 | [0004](0004-gitlab-credentials-via-glab.md)  | Self-hosted GitLab credentials route through `glab`            |
 | [0005](0005-command-hook-covers-aws-only.md) | The Bash hook enforces AWS credential scoping and nothing else |
+| [0006](0006-the-run-reexecs-after-a-pull.md) | The run re-execs itself when the update lands new commits      |
